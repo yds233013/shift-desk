@@ -1,0 +1,82 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shift Desk</title>
+<meta name="claude:search" content="A working shift planner for a robot lab that runs day and night. Plan who does which job, break something, watch the plan repair itself, see who needs to know, and turn repeat problems into SOPs. Steel-grey control-room look with a timeline of people and jobs. Also: shift scheduler, incident triage, handoff tool.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#20252a);--soft:light-dark(#e6eaed,#2a3036);--ink:light-dark(#101214,#f1f3f4);--mute:light-dark(#4b555d,#a9b3bb);--line:light-dark(#b4bdc4,#3c454d);--red:light-dark(#d41f12,#ff5a4a);--redsoft:light-dark(#fde6e3,#42201d);--key:light-dark(#101214,#f1f3f4);--keyt:light-dark(#fff,#101214);--mid:light-dark(#8d9aa4,#5b6771);--midt:light-dark(#0b0d0e,#fff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;line-height:1.08;margin:0;letter-spacing:-.015em;text-wrap:balance}
+h1{font-size:34px}h2{font-size:clamp(27px,3.4vw,38px)}h3{font-size:20px}p{margin:0}
+.w{max-width:1280px;margin:auto;padding-inline:max(16px,2.6vw)}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:8px 14px;cursor:pointer}
+button:hover:not([disabled]){border-color:var(--ink)}button[disabled]{opacity:.45;cursor:default}
+button[aria-pressed=true],.go{background:var(--key);color:var(--keyt);border-color:var(--key)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mute{color:var(--mute)}.small{font-size:14px}
+.panel{background:var(--panel);border-radius:8px;padding:18px 20px}
+header{padding-block:18px 14px}header .row{justify-content:space-between;gap:14px}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:6px 0 0 6px;margin:0}.seg button:last-child{border-radius:0 6px 6px 0}
+.top{display:grid;grid-template-columns:minmax(250px,.8fr) minmax(0,2.2fr);gap:12px;margin-bottom:12px}
+.read{background:var(--key);color:var(--keyt);border-radius:8px;padding:18px 20px;display:grid;align-content:space-between;gap:14px}
+.read b{font:600 76px/.9 "Inter Tight",Inter,sans-serif;letter-spacing:-.04em;display:block;font-variant-numeric:tabular-nums}
+.read.bad{background:var(--red);color:light-dark(#fff,#16191c)}
+.break{display:grid;gap:12px;align-content:start}.break .row button{text-align:left}
+.pick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;align-items:end}.pick label{font-size:14px;color:var(--mute);display:grid;gap:3px}.pick select{width:100%;color:var(--ink);padding-inline:9px}
+.board{padding:14px 0 10px}.bar{padding-inline:20px;justify-content:space-between;margin-bottom:8px}
+.scroll{overflow-x:auto}.g{min-width:900px;padding:0 20px 6px}
+.gr{display:grid;grid-template-columns:128px minmax(0,1fr);border-top:1px solid var(--line)}.gr>div:first-child{padding:8px 8px 8px 0;line-height:1.25}.gr small{color:var(--mute);font-size:13px;display:block}
+.tr{position:relative;height:60px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px calc(100%/12))}
+.hd{height:24px;background:none;font-size:13px;color:var(--mute)}.hd span{position:absolute;transform:translateX(-50%);white-space:nowrap}.hd span:first-child{transform:none}.hd span:last-child{transform:translateX(-100%)}
+.j{position:absolute;top:6px;bottom:6px;border-radius:4px;padding:4px 6px;min-height:0;border:0;background:var(--mid);color:var(--midt);font-size:13px;line-height:1.2;text-align:left;overflow:hidden;transition:left .45s,width .45s}
+.j.hi{background:var(--key);color:var(--keyt)}.j.brk{background:var(--soft);color:var(--mute)}.j b,.j span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.j b{font-weight:600;line-height:1.5}
+.j.ch{box-shadow:0 0 0 3px var(--red)}.j.sel{outline:2px dashed var(--ink);outline-offset:3px;z-index:3}.j.sm{padding-inline:3px}.j.sm b{text-overflow:clip;letter-spacing:-.02em}.j.old{opacity:.5}
+.now{position:absolute;top:0;bottom:0;width:2px;background:var(--red);z-index:2}.off{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,var(--redsoft) 0 6px,transparent 6px 12px)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);padding:8px 20px 0}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px;background:var(--mid)}
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;margin-top:12px;align-items:start}
+.call{display:grid;gap:14px}.lvl{font:600 28px/1.1 "Inter Tight",Inter,sans-serif}.lvl.red{color:var(--red)}
+ul.ch{list-style:none;margin:0;padding:0}ul.ch li{padding:9px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px}ul.ch li.drop{color:var(--red);font-weight:500}
+.msg{background:var(--soft);border-radius:6px;padding:12px 14px;white-space:pre-wrap;font-size:15px}
+.save{border:2px solid var(--ink);border-radius:6px;padding:12px 14px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0}dt{color:var(--mute)}dd{margin:0}
+section.s{padding-block:clamp(40px,6vw,72px) 0}section.s>.w>p.lead{max-width:66ch;margin:10px 0 20px;color:var(--mute)}
+.rp{display:grid;gap:2px;border-radius:8px;overflow:hidden}
+.ri{background:var(--panel);border:0;border-radius:0;padding:14px 20px;width:100%;text-align:left;display:grid;grid-template-columns:minmax(150px,1.3fr) minmax(170px,1.7fr) 92px 150px;gap:16px;align-items:center}.ri[aria-pressed=true]{background:var(--key);color:var(--keyt)}.ri[aria-pressed=true] .mute{color:inherit;opacity:.8}
+.dots{position:relative;height:30px;border-bottom:1px solid var(--mid)}.dots i{position:absolute;bottom:4px;width:10px;height:10px;border-radius:50%;background:currentColor;transform:translateX(-50%)}.dots i.l{width:18px;height:18px;background:var(--red)}.dots s{position:absolute;top:0;bottom:0;border-left:2px dashed currentColor}
+.tag{font-weight:600}.tag.red{color:var(--red)}.ri[aria-pressed=true] .tag.red{color:light-dark(#ff8c80,#b3160a)}
+ol.st{margin:0;padding-left:22px;display:grid;gap:7px}
+textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:10px 12px;resize:vertical}
+input[type=number]{width:74px;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:8px}
+.plan3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.plan3 .panel{display:grid;gap:10px;align-content:start}.plan3 ul{margin:0;padding-left:18px;display:grid;gap:6px}
+footer{padding-block:40px 48px;color:var(--mute);font-size:15px}
+@media(max-width:900px){.top,.two,.plan3{grid-template-columns:minmax(0,1fr)}.pick{grid-template-columns:repeat(2,minmax(0,1fr))}.ri{grid-template-columns:minmax(0,1fr) auto}.ri .dots{grid-column:1/-1;order:5}.ri span:nth-child(3){text-align:right}.read{grid-template-columns:auto 1fr;align-items:center}.read b{font-size:60px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header class="w"><div class="row"><div><h1>Shift Desk</h1><p class="mute">Plan the shift, break it, fix it, and stop it breaking twice. Sample lab, made-up data.</p></div><div class="seg" id="shifts" role="group" aria-label="Shift"></div></div></header>
+<main>
+<div class="w">
+ <div class="top">
+  <div class="read" id="read" aria-live="polite"></div>
+  <div class="panel break"><div class="row" style="justify-content:space-between"><h3>Something breaks. What do you do?</h3><div class="row"><button id="undo">Undo</button><button id="reset">Start over</button></div></div>
+   <div class="row" id="presets"></div>
+   <div class="pick"><label for="k">What<select id="k"><option value="out">Someone leaves</option><option value="down">A bay goes down</option><option value="rush">A rush job arrives</option></select></label><label for="wh"><span id="whl">Who</span><select id="wh"></select></label><label for="at">When<select id="at"></select></label><label for="du">For how long<select id="du"><option value="60">1 hour</option><option value="120">2 hours</option><option value="240" selected>4 hours</option><option value="720">Rest of shift</option></select></label><button class="go" id="add">Break it</button></div></div>
+ </div>
+ <div class="panel board"><div class="row bar"><h3 id="bt"></h3><div class="row"><div class="seg" id="views" role="group" aria-label="Group by"></div><button id="silo" aria-pressed="false">One person per project</button></div></div>
+  <div class="scroll" tabindex="0" aria-label="Shift timeline"><div class="g" id="g"></div></div>
+  <div class="key"><span><i style="background:var(--key)"></i>Costs 3 or more days if missed</span><span><i></i>Costs less</span><span><i style="box-shadow:0 0 0 3px var(--red);background:var(--panel)"></i>Just changed</span><span id="silot"></span></div></div>
+ <div class="two"><div class="panel call" id="call" aria-live="polite"></div><div class="panel call" id="job"></div></div>
+</div>
+<section class="s"><div class="w"><h2>The same problem should never cost twice</h2><p class="lead">Every incident from the last 30 days, grouped by cause and ranked by what it cost. The dashed line is the day an SOP went live, so you can see whether it worked. If it didn't, it stops being a training problem and goes to engineering.</p>
+ <div class="rp" id="rp"></div>
+ <div class="two"><div class="panel call" id="sop"></div><div class="panel call"><h3>Log a problem in your own words</h3><label class="small mute" for="note">Type it how you'd say it on the radio. It becomes a log entry and moves the list above.</label><textarea id="note">bay 3 arm grabbed the lid with the plate again around 2am, dev spent 40 min reseating, plate was wet so we lost a day on juniper</textarea><div class="row"><button class="go" id="parse">Turn into a log entry</button><span class="small mute" id="pm"></span></div><div id="po"></div></div></div></div></section>
+<section class="s"><div class="w"><h2>The next shift starts knowing everything</h2><p class="lead">Written from the plan and whatever you broke above. Read it out loud at the bay, then send it.</p><div class="panel call"><div class="msg" id="ho"></div><div><button id="cho" data-copy="ho">Copy handoff</button></div></div></div></section>
+<section class="s"><div class="w"><h2>How I'd run the Foundry with this</h2><p class="lead">The tool is the easy part. Getting a lab to trust it is the job.</p><div class="plan3">
+ <div class="panel"><h3>First two weeks: work the shifts</h3><ul><li>Stand a day, a night and a weekend shift before changing anything.</li><li>Plan on paper next to the leads and write down every time I'm wrong.</li><li>Start the incident log on day one, even as a rough sheet.</li></ul></div>
+ <div class="panel"><h3>By day 30: one plan, one log</h3><ul><li>One shift plan across all projects, posted before every start and checked at every end.</li><li>Escalation limits agreed with leadership, so nobody guesses at 3 a.m.</li><li>SOPs for the top three repeats, written with the person who fixes them.</li></ul></div>
+ <div class="panel"><h3>By day 90: the lab plans itself</h3><ul><li>Deadlines come from the protocols, not from memory.</li><li>Repeats that outlive their SOP reach engineering ranked by days lost.</li><li>I measure missed windows, days lost, and repeats after an SOP.</li></ul></div></div></div></section>
+</main>
+<footer class="w"><p>Made by Yash Shah. Projects, people, bays and incidents are invented, and nothing here comes from inside any company's lab. The planner checks skills, hours, breaks, bay clashes and timing windows; it has not been used on a real shift.</p></footer>
+<script src="engine.js"></script><script src="data.js"></script><script src="app.js"></script>
+</body></html>

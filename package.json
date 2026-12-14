@@ -1,0 +1,1 @@
+{"name":"shift-desk","private":true,"scripts":{"test":"node --test test/engine.test.js"}}
