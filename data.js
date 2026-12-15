@@ -94,7 +94,36 @@
       ["W5", "Wren",    "Overnight method test",        "liquid",  ["B2", "B8"], h(5),     h(10),    50, 0.5],
     ]),
   };
-  for (const s of [night, day, sat]) s.tasks.push(...brk(s.people));
+  const wed = { key: "wed", label: "Wednesday night", start: 19, len: 720, people: nightP.filter(p => ["dev", "mei", "tom"].includes(p.id)), /* a lean crew */ tasks: T([
+      ["H10", "Heron",   "Load binding plates, batch 4", "liquid",  ["B1", "B2"], h(0, 30), h(1, 30), 45, 1],
+      ["H11", "Heron",   "Read plates, batch 4",         "assay",   ["B7"],       h(3, 30), h(4, 15), 30, 2],
+      ["J9",  "Juniper", "Media change, 24 plates",      "culture", ["B3"],       h(1),     h(2),     90, 6],
+      ["M9",  "Marlin",  "Feed flasks, set A",           "culture", ["B4"],       h(2),     h(3),     60, 9],
+      ["M10", "Marlin",  "Feed flasks, set B",           "culture", ["B4"],       h(3),     h(4, 30), 60, 9],
+      ["C8",  "Cobalt",  "Start expression, plate 2",    "liquid",  ["B5"],       h(2),     h(3),     40, 2],
+      ["C9",  "Cobalt",  "Harvest and spin down",        "liquid",  ["B5"],       h(8),     h(9),     50, 3],
+      ["S7",  "Sable",   "Overnight readout",            "assay",   ["B6", "B7"], h(6),     h(8),     40, 2],
+    ]) };
+  const thu = { key: "thu", label: "Thursday day", start: 7, len: 720, people: dayP, tasks: T([
+      ["H12", "Heron",   "Pick top binders, round 2",    "liquid",  ["B1"],       h(1),     h(3),     60, 1],
+      ["J10", "Juniper", "Split cells, 24 plates",       "culture", ["B3"],       h(2),     h(3),     90, 6],
+      ["J11", "Juniper", "Load sequencer",               "liquid",  ["B2"],       h(6),     h(8),     50, 2],
+      ["C10", "Cobalt",  "Purify 48 samples",            "liquid",  ["B5"],       h(1, 30), h(3),     90, 3],
+      ["M11", "Marlin",  "Feed flasks, set A",           "culture", ["B4"],       h(1),     h(2),     60, 9],
+      ["M12", "Marlin",  "Feed flasks, set B",           "culture", ["B4"],       h(5),     h(6),     60, 9],
+      ["S8",  "Sable",   "Control plate 3",              "assay",   ["B7"],       h(4),     h(7),     40, 2],
+      ["W6",  "Wren",    "Teach lid handling",           "robot",   ["B6", "B8"], h(2),     h(9),     75, 0.5],
+    ]) };
+  for (const s of [night, day, wed, thu, sat]) s.tasks.push(...brk(s.people));
+
+  // Runs you might want to start. after = hours since the start, late = minutes it can wait.
+  const skillBays = { culture: ["B3", "B4"], liquid: ["B1", "B2", "B5", "B8"], assay: ["B6", "B7"], robot: ["B5", "B6", "B8"] };
+  const Q = a => a.map(([name, skill, after, late, dur]) => ({ name, skill, after, late, dur }));
+  const runs = {
+    edit: { who: "Juniper", name: "Gene-editing run, 24 hours", loss: 4, steps: Q([["Plate the cells", "culture", 0, 0, 60], ["Transfect", "culture", 4, 30, 60], ["Change media", "culture", 10, 45, 45], ["Image and count", "assay", 24, 60, 40]]) },
+    expr: { who: "Cobalt", name: "Protein expression, 18 hours", loss: 3, steps: Q([["Start the culture", "liquid", 0, 0, 30], ["Add inducer", "liquid", 3, 20, 30], ["Harvest and spin", "liquid", 15, 45, 50], ["Yield readout", "assay", 18, 90, 40]]) },
+    bind: { who: "Heron", name: "Antibody binding, 6 hours", loss: 2, steps: Q([["Load plates", "liquid", 0, 0, 45], ["Wash and add detector", "liquid", 2, 15, 30], ["Read plates", "assay", 3, 15, 30], ["Repeat read", "assay", 6, 30, 30]]) },
+  };
 
   // Last 30 days. day 30 = yesterday. min = hands-on minutes spent. loss = project days lost.
   const causes = {
@@ -116,6 +145,6 @@
   ];
   const sops = { lid: 8, barcode: 14, handoff: 18 }; // day the SOP went live
 
-  const api = { projects, skills, shifts: { night, day, sat }, causes, log, sops };
+  const api = { projects, skills, shifts: { night, day, wed, thu, sat }, horizon: ["night", "day", "wed", "thu"], runs, skillBays, brk, causes, log, sops };
   if (typeof module !== "undefined") module.exports = api; else root.Lab = api;
 })(typeof self !== "undefined" ? self : this);

@@ -1,16 +1,41 @@
 {
 const $ = s => document.querySelector(s), E = Engine, L = Lab;
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const W = Object.fromEntries(Object.entries(L.projects).map(([k, v]) => [k, v.weight]));
-const PRE = {
-  night: [["Dev goes home sick, 21:00", { k: "out", who: "dev", at: 120 }], ["Incubator bay fails, 21:30", { k: "down", who: "B4", at: 150, len: 240, cause: "incub" }], ["Lid stuck, plate dropped, 23:00", { k: "down", who: "B7", at: 240, len: 60, cause: "lid" }], ["Customer wants a rush job, 22:00", { k: "rush", who: "Heron", at: 180 }], ["Hand caught at Bay 5, 20:00", { k: "down", who: "B5", at: 60, len: 120, safety: true }]],
-  day: [["Hana goes home sick, 09:00", { k: "out", who: "mei", at: 120 }], ["Demo bay fails, 09:30", { k: "down", who: "B8", at: 150, len: 180 }], ["Incubator bay fails, 11:00", { k: "down", who: "B4", at: 240, len: 240, cause: "incub" }], ["Customer wants a rush job, 10:00", { k: "rush", who: "Juniper", at: 180 }]],
-  sat: [["Zoe goes home sick, 20:00", { k: "out", who: "zoe", at: 60 }], ["Culture bay fails, 20:30", { k: "down", who: "B3", at: 90, len: 240, cause: "lid" }], ["Tips run out overnight, 23:00", { k: "down", who: "B5", at: 240, len: 120, cause: "tips" }]],
-};
-const SHORT = { culture: "Culture", liquid: "Liquids", robot: "Robots", assay: "Assay" }, lc = s => s[0].toLowerCase() + s.slice(1);
+/* The lab on screen. Starts as the sample, saved in this browser once you change it. */
+const KEY = "shift-desk-lab-1", copy = o => JSON.parse(JSON.stringify(o)), num = (v, lo, hi, d) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d;
+const txt = (v, n) => String(v ?? "").replace(/[<>&"`]/g, "").trim().slice(0, n);
+const okName = v => v && !(v in {}) && v !== "__proto__";
+const sample = () => ({ projects: copy(L.projects), shifts: copy(L.shifts), mine: false });
+function load() {
+  try {
+    const j = JSON.parse(localStorage.getItem(KEY)); if (!j) return sample(); const o = sample(); o.mine = true; o.projects = {};
+    for (const [k, v] of Object.entries(j.projects)) { const n = txt(k, 24); if (okName(n)) o.projects[n] = { what: txt(v.what, 60), weight: num(v.weight, 1, 3, 2) }; }
+    for (const k in o.shifts) { const x = j.shifts[k], z = o.shifts[k]; if (!x) continue;
+      z.people = x.people.map(p => ({ id: txt(p.id, 12), name: txt(p.name, 24), skills: p.skills.filter(q => L.skills[q]), from: num(p.from, 0, 719, 0), to: num(p.to, 1, 720, 720), home: (p.home || []).filter(q => o.projects[q]) }));
+      z.tasks = x.tasks.filter(t => !t.who && o.projects[t.project] && L.skills[t.skill]).map(t => ({ id: txt(t.id, 12), project: t.project, name: txt(t.name, 40), skill: t.skill, bays: t.bays.filter(b => BAYS.includes(b)), est: num(t.est, 0, 720, 0), lst: num(t.lst, 0, 720, 0), dur: num(t.dur, 5, 720, 30), loss: num(t.loss, 0, 60, 1) }));
+      z.tasks.push(...L.brk(z.people)); }
+    return o;
+  } catch { return sample(); }
+}
 const BAYS = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"], bay = b => "Bay " + b.slice(1);
-let S = { shift: "night", ev: [], silo: false, view: "person", sel: "J1", limit: 3, cause: "lid", extra: [] };
-const sh = () => L.shifts[S.shift], clock = m => { const t = (sh().start * 60 + m) % 1440; return String(t / 60 | 0).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
+let LAB = load(), W = {};
+const weigh = () => W = Object.fromEntries(Object.entries(LAB.projects).map(([k, v]) => [k, v.weight])); weigh();
+function changed() { // breaks follow people's hours, every saved plan is stale, and the story starts again
+  for (const z of Object.values(LAB.shifts)) z.tasks = [...z.tasks.filter(t => !t.who), ...L.brk(z.people)];
+  LAB.mine = true; weigh(); for (const k in cache) delete cache[k]; S.ev = []; S.found = null;
+  try { localStorage.setItem(KEY, JSON.stringify(LAB)); } catch { }
+}
+const PRE = {
+  night: [{ k: "out", who: "dev", at: 120 }, { k: "down", who: "B4", at: 150, len: 240, cause: "incub", n: "Incubator bay fails" }, { k: "down", who: "B7", at: 240, len: 60, cause: "lid", n: "Lid stuck, plate dropped" }, { k: "rush", who: "Heron", at: 180 }, { k: "down", who: "B5", at: 60, len: 120, safety: true, n: "Hand caught at Bay 5" }],
+  day: [{ k: "out", who: "mei", at: 120 }, { k: "down", who: "B8", at: 150, len: 180, n: "Demo bay fails" }, { k: "down", who: "B4", at: 240, len: 240, cause: "incub", n: "Incubator bay fails" }, { k: "rush", who: "Juniper", at: 180 }],
+  wed: [{ k: "out", who: "mei", at: 60 }, { k: "down", who: "B3", at: 60, len: 180, cause: "lid", n: "Lid stuck in culture bay" }, { k: "down", who: "B5", at: 450, len: 180, cause: "tips", n: "Tips run out overnight" }],
+  thu: [{ k: "out", who: "ana", at: 60 }, { k: "down", who: "B5", at: 90, len: 180, n: "Purification bay fails" }, { k: "rush", who: "Heron", at: 180 }],
+  sat: [{ k: "out", who: "zoe", at: 60 }, { k: "down", who: "B3", at: 90, len: 240, cause: "lid", n: "Culture bay fails" }, { k: "down", who: "B5", at: 240, len: 120, cause: "tips", n: "Tips run out overnight" }],
+};
+const presets = () => PRE[S.shift].filter(e => e.k === "out" ? sh().people.some(p => p.id === e.who) : e.k !== "rush" || LAB.projects[e.who]).map(e => [`${e.k === "out" ? who(e.who) + " goes home sick" : e.k === "rush" ? e.who + " wants a rush job" : e.n}, ${clock(e.at)}`, e]);
+const SHORT = { culture: "Culture", liquid: "Liquids", robot: "Robots", assay: "Assay" }, lc = s => s[0].toLowerCase() + s.slice(1);
+let S = { shift: "night", ev: [], silo: false, view: "person", sel: "J1", limit: 3, cause: "lid", extra: [], edit: null, run: "edit", steps: null, found: null, at: null };
+const sh = () => LAB.shifts[S.shift], clock = m => { const t = (sh().start * 60 + m) % 1440; return String(t / 60 | 0).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
 const days = n => n === .5 ? "half a day" : n + (n === 1 ? " day" : " days"), many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const who = id => sh().people.find(p => p.id === id)?.name || id;
 
@@ -52,14 +77,14 @@ function cls(t) { return t.who ? "brk" : t.loss >= 3 ? "hi" : ""; }
 function gantt(cur, d) {
   const s = sh(), a = cur.plan.assign, by = Object.fromEntries(cur.tasks.map(t => [t.id, t])), ch = new Set(d.filter(x => x.kind !== "dropped").map(x => x.id)), pc = m => m / s.len * 100;
   const rows = S.view === "person" ? s.people.map(p => [p.id, p.name, p.skills.map(k => SHORT[k]).join(", "), x => a[x].person === p.id])
-    : S.view === "bay" ? BAYS.map(b => [b, bay(b), "", x => a[x].bay === b]) : Object.entries(L.projects).map(([k, v]) => [k, k, v.what, x => by[x].project === k]);
+    : S.view === "bay" ? BAYS.map(b => [b, bay(b), "", x => a[x].bay === b]) : Object.entries(LAB.projects).map(([k, v]) => [k, k, v.what, x => by[x].project === k]);
   const ids = Object.keys(a).filter(x => by[x]);
   $("#g").innerHTML = `<div class="gr" style="border:0"><div></div><div class="tr hd">${[0, 2, 4, 6, 8, 10, 12].map(h => `<span style="left:${h / 12 * 100}%">${clock(h * 60)}</span>`).join("")}</div></div>` + rows.map(([id, n, sub, f]) => {
     const off = S.view === "person" ? cur.out.filter(o => o.person === id).map(o => [o.from, s.len]).concat(s.people.filter(p => p.id === id && p.to < s.len).map(p => [p.to, s.len]), s.people.filter(p => p.id === id && p.from > 0).map(p => [0, p.from])) : S.view === "bay" ? cur.down.filter(o => o.bay === id).map(o => [o.from, o.to]) : [];
     const mine = ids.filter(f), lane = {}, ends = [];
     mine.sort((x, y) => a[x].start - a[y].start).forEach(x => { let i = ends.findIndex(e => e <= a[x].start); if (i < 0) i = ends.length; ends[i] = a[x].end; lane[x] = i; });
     const n2 = Math.max(1, ends.length);
-    return `<div class="gr"><div><b>${n}</b><small>${sub}</small></div><div class="tr" style="height:${n2 * 54 + 6}px">${off.map(([f, t]) => `<div class="off" style="left:${pc(f)}%;width:${pc(t - f)}%"></div>`).join("")}${cur.now ? `<div class="now" style="left:${pc(cur.now)}%"></div>` : ""}${mine.map(x => { const t = by[x], b = a[x];
+    return `<div class="gr">${S.view === "person" ? `<button class="nm" data-who="${id}"><b>${n}</b><small>${sub || "No skills yet"}</small></button>` : `<div><b>${n}</b><small>${sub}</small></div>`}<div class="tr" style="height:${n2 * 54 + 6}px">${off.map(([f, t]) => `<div class="off" style="left:${pc(f)}%;width:${pc(t - f)}%"></div>`).join("")}${cur.now ? `<div class="now" style="left:${pc(cur.now)}%"></div>` : ""}${mine.map(x => { const t = by[x], b = a[x];
       return `<button class="j ${cls(t)} ${ch.has(x) ? "ch" : ""} ${x === S.sel ? "sel" : ""} ${b.end - b.start <= 30 ? "sm" : ""} ${cur.now && b.end <= cur.now ? "old" : ""}" data-j="${x}" style="left:${pc(b.start)}%;width:calc(${pc(b.end - b.start)}% - 2px);top:${lane[x] * 54 + 6}px;height:48px;bottom:auto" aria-label="${esc((t.project || "") + " " + t.name + ", " + clock(b.start) + ", " + who(b.person))}" title="${esc((t.project ? t.project + ": " : "") + t.name)}"><b>${t.project || "Break"}</b>${t.project ? `<span>${esc(t.name)}</span>` : ""}</button>`; }).join("")}</div></div>`;
   }).join("");
 }
@@ -67,17 +92,17 @@ function gantt(cur, d) {
 function draw() {
   const list = steps(S.ev, S.silo), cur = list.at(-1), prev = list.at(-2), e = cur.ev, d = e ? E.diff(cur.prev, cur.plan).filter(x => { const t = cur.tasks.find(t => t.id === x.id); return t && !(t.who && x.kind === "bay" && x.from.start === x.to.start); }) : [];
   const by = Object.fromEntries(cur.tasks.map(t => [t.id, t])), lost = E.lost(cur.plan, cur.tasks), tot = total(lost), jobs = cur.tasks.filter(t => t.project).length, miss = cur.plan.missed.filter(i => by[i]?.project);
-  $("#shifts").innerHTML = Object.values(L.shifts).map(s => `<button aria-pressed="${s.key === S.shift}" data-s="${s.key}">${s.label}</button>`).join("");
+  $("#shifts").innerHTML = Object.values(LAB.shifts).map(s => `<button aria-pressed="${s.key === S.shift}" data-s="${s.key}">${s.label}</button>`).join("");
   $("#views").innerHTML = [["person", "People"], ["project", "Projects"], ["bay", "Bays"]].map(([k, n]) => `<button aria-pressed="${k === S.view}" data-v="${k}">${n}</button>`).join("");
   $("#read").className = "read" + (tot ? " bad" : "");
   $("#read").innerHTML = `<div><b>${tot}</b>${tot === 1 ? "customer day" : "customer days"} lost</div><div class="small">${jobs - miss.length} of ${jobs} jobs covered by ${sh().people.length - cur.out.length} people${miss.length ? ". Missed: " + miss.map(i => by[i].project + ", " + lc(by[i].name)).join("; ") : ". Every deadline holds."}</div>`;
-  $("#presets").innerHTML = PRE[S.shift].map(([n], i) => `<button data-p="${i}">${n}</button>`).join("");
+  $("#presets").innerHTML = presets().map(([n], i) => `<button data-p="${i}">${n}</button>`).join("");
   $("#bt").textContent = sh().label + (cur.now ? `, ${clock(cur.now)}` : "");
   $("#silo").setAttribute("aria-pressed", S.silo);
   const o = steps(S.ev, !S.silo).at(-1), om = o.plan.missed.filter(i => o.tasks.find(t => t.id === i)?.project).length;
   $("#silot").innerHTML = S.silo ? `<b>One person per project misses ${many(miss.length, "job")}. Planned across the whole lab it's ${om}.</b>` : `<b>Same people, one project each: ${many(om, "job")} missed.</b>`;
   $("#undo").disabled = $("#reset").disabled = !S.ev.length;
-  gantt(cur, d); callout(list, cur, d, lost, by); job(cur, by); handoff(list, cur, by); repeats();
+  gantt(cur, d); callout(list, cur, d, lost, by); job(cur, by); handoff(list, cur, by); repeats(); prios(cur, by); spof(); $("#mine").hidden = !LAB.mine;
 }
 
 function label(e) { return e.k === "out" ? `${who(e.who)} goes home at ${clock(e.at)}` : e.k === "down" ? `${bay(e.who)} is down from ${clock(e.at)} to ${clock(Math.min(sh().len, e.at + e.len))}` : e.k === "rush" ? `${e.who} asks for a rush job at ${clock(e.at)}` : `${by0(e.task)} moved to ${who(e.who)}`; }
@@ -101,21 +126,23 @@ function callout(list, cur, d, lost, by) {
 }
 
 function job(cur, by) {
-  const t = by[S.sel] || cur.tasks[0], a = cur.plan.assign[t.id];
+  if (S.edit) return editor();
+  const t = by[S.sel] || cur.tasks[0]; if (!t) { $("#job").innerHTML = `<h3>No jobs yet</h3><p>Add the first one with the button above the chart.</p>`; return; }
+  const a = cur.plan.assign[t.id];
   if (t.who) { $("#job").innerHTML = `<h3>${who(t.who)}'s break</h3><p>${a ? `${clock(a.start)} for 30 minutes. ` : "Doesn't fit right now. "}The planner treats breaks as real jobs, so they only give way to customer work that would be lost.</p>`; return; }
   const can = sh().people.filter(p => E.canDo(p, t) && !cur.out.some(o => o.person === p.id)), started = a && cur.now && a.start < cur.now;
-  $("#job").innerHTML = `<div><h3>${esc(t.name)}</h3><p class="mute">${t.project}, ${L.projects[t.project].what.toLowerCase()}</p></div><dl><dt>Now with</dt><dd>${a ? `${who(a.person)}, ${bay(a.bay)}, ${clock(a.start)} to ${clock(a.end)}` : "Nobody. Missed."}</dd><dt>Can start</dt><dd>${clock(t.est)} to ${clock(t.lst)}</dd><dt>If missed</dt><dd>${t.project} loses ${days(t.loss)}</dd><dt>Skill</dt><dd>${L.skills[t.skill]}</dd></dl>
-  ${started || !a ? `<p class="mute small">${started ? "Already started, so it stays put." : "Its window has closed or nobody can reach it."}</p>` : `<label class="small mute" for="mv">You know something the planner doesn't? Move it.</label><div class="row"><select id="mv">${can.map(p => `<option value="${p.id}" ${p.id === a.person ? "selected" : ""}>${p.name}</option>`).join("")}</select><button id="mvb">Move and re-plan</button></div>`}`;
+  $("#job").innerHTML = `<div><h3>${esc(t.name)}</h3><p class="mute">${t.project}, ${LAB.projects[t.project].what.toLowerCase()}</p></div><dl><dt>Now with</dt><dd>${a ? `${who(a.person)}, ${bay(a.bay)}, ${clock(a.start)} to ${clock(a.end)}` : "Nobody. Missed."}</dd><dt>Can start</dt><dd>${clock(t.est)} to ${clock(t.lst)}</dd><dt>If missed</dt><dd>${t.project} loses ${days(t.loss)}</dd><dt>Skill</dt><dd>${L.skills[t.skill]}</dd></dl>
+  ${started || !a ? `<p class="mute small">${started ? "Already started, so it stays put." : "Its window has closed or nobody can reach it."}</p>` : `<label class="small mute" for="mv">You know something the planner doesn't? Move it.</label><div class="row"><select id="mv">${can.map(p => `<option value="${p.id}" ${p.id === a.person ? "selected" : ""}>${p.name}</option>`).join("")}</select><button id="mvb">Move and re-plan</button></div>`}${t.rush ? "" : `<div><button data-ed="job">Edit this job</button></div>`}`;
 }
 
 function handoff(list, cur, by) {
-  const s = sh(), nx = { night: "day", day: "night", sat: null }[S.shift], miss = cur.plan.missed.filter(i => by[i]?.project), out = [];
+  const s = sh(), nx = { night: "day", day: "wed", wed: "thu", thu: null, sat: null }[S.shift], miss = cur.plan.missed.filter(i => by[i]?.project), out = [];
   out.push(`${s.label} handoff, ${clock(s.len)}`, "");
   out.push(miss.length ? `MISSED\n${Object.entries(E.lost(cur.plan, cur.tasks)).map(([k, v]) => `- ${k} loses ${days(v)}: ${miss.filter(i => by[i].project === k).map(i => lc(by[i].name)).join("; ")}`).join("\n")}` : "Every customer deadline was planned and covered.");
   const ev = S.ev.filter(e => e.k !== "move");
   if (ev.length) out.push("", `WHAT HAPPENED\n${ev.map(e => "- " + label(e) + (e.cause ? `. Cause: ${lc(L.causes[e.cause].name)}.` : ".") + (e.safety ? " Bay stays stopped until cleared." : "")).join("\n")}`);
   const still = cur.down.filter(d => d.to >= s.len); if (still.length) out.push("", `STILL DOWN\n${still.map(d => "- " + bay(d.bay)).join("\n")}`);
-  if (nx) { const n = L.shifts[nx], c = m => { const t = (n.start * 60 + m) % 1440; return String(t / 60 | 0).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
+  if (nx) { const n = LAB.shifts[nx], c = m => { const t = (n.start * 60 + m) % 1440; return String(t / 60 | 0).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
     out.push("", `FIRST DEADLINES, ${n.label.toUpperCase()}\n${[...n.tasks].filter(t => t.project).sort((a, b) => a.lst - b.lst).slice(0, 4).map(t => `- ${t.project}: ${lc(t.name)}, start by ${c(t.lst)}`).join("\n")}`); }
   $("#ho").textContent = out.join("\n");
 }
@@ -152,11 +179,103 @@ $("#parse").onclick = async () => {
   $("#parse").disabled = true; $("#pm").textContent = "Reading…"; draft = await read(s); $("#parse").disabled = false; $("#pm").textContent = draft.how;
   $("#po").innerHTML = `<dl style="margin-bottom:14px"><dt><label for="dc">Cause</label></dt><dd><select id="dc" style="width:100%"><option value="">Not sure, pick one</option>${Object.entries(L.causes).map(([k, v]) => `<option value="${k}" ${k === draft.cause ? "selected" : ""}>${v.name}</option>`).join("")}</select></dd><dt>Where</dt><dd>${draft.bay ? "Bay " + esc(draft.bay) : "Not said"}</dd><dt><label for="dm">Minutes spent</label></dt><dd><input type="number" id="dm" min="0" max="1440" value="${draft.min}"></dd><dt><label for="dl">Days lost</label></dt><dd><input type="number" id="dl" min="0" max="60" step="0.5" value="${draft.loss}"></dd></dl><button class="go" id="save">Add to the log</button>`;
 };
+/* ---- Put in your own lab ---- */
+const toT = m => clock(m), fromT = v => { const [a, b] = v.split(":").map(Number); return ((a * 60 + b - sh().start * 60) % 1440 + 1440) % 1440; };
+const f = (id, label, html) => `<label class="fl" for="${id}">${label}${html}</label>`;
+function editor() {
+  const e = S.edit;
+  if (e.type === "job") {
+    const t = e.id ? sh().tasks.find(t => t.id === e.id) : { project: Object.keys(LAB.projects)[0], name: "", skill: "liquid", bays: ["B1"], est: 120, lst: 180, dur: 45, loss: 1 };
+    $("#job").innerHTML = `<h3>${e.id ? "Edit job" : "Add a job"}</h3><div class="form">${f("f-n", "What needs doing", `<input id="f-n" maxlength="40" value="${esc(t.name)}">`)}${f("f-p", "Customer project", `<select id="f-p">${Object.keys(LAB.projects).map(p => `<option ${p === t.project ? "selected" : ""}>${p}</option>`).join("")}</select>`)}${f("f-s", "Skill", `<select id="f-s">${Object.entries(L.skills).map(([k, v]) => `<option value="${k}" ${k === t.skill ? "selected" : ""}>${v}</option>`).join("")}</select>`)}${f("f-e", "Can start from", `<input type="time" id="f-e" value="${toT(t.est)}">`)}${f("f-l", "Must start by", `<input type="time" id="f-l" value="${toT(t.lst)}">`)}${f("f-d", "Minutes it takes", `<input type="number" id="f-d" min="5" max="720" value="${t.dur}">`)}${f("f-c", "Days lost if missed", `<input type="number" id="f-c" min="0" max="60" step="0.5" value="${t.loss}">`)}</div>
+    <fieldset><legend>Bays it can use</legend>${BAYS.map(b => `<label><input type="checkbox" name="f-b" value="${b}" ${t.bays.includes(b) ? "checked" : ""}> ${b.slice(1)}</label>`).join("")}</fieldset><p class="err" id="f-x" role="alert"></p><div class="row"><button class="go" id="f-save">Save job</button><button id="f-no">Cancel</button>${e.id ? `<button id="f-del">Delete job</button>` : ""}</div>`;
+  } else {
+    const p = e.id ? sh().people.find(p => p.id === e.id) : { name: "", skills: ["liquid"], from: 0, to: 720 };
+    $("#job").innerHTML = `<h3>${e.id ? "Edit " + p.name : "Add a person"}</h3><div class="form">${f("f-n", "Name", `<input id="f-n" maxlength="24" value="${esc(p.name)}">`)}<span></span>${f("f-e", "On shift from", `<input type="time" id="f-e" value="${toT(p.from)}">`)}${f("f-l", "Until", `<input type="time" id="f-l" value="${toT(p.to)}">`)}</div>
+    <fieldset><legend>Trained in</legend>${Object.entries(L.skills).map(([k, v]) => `<label><input type="checkbox" name="f-k" value="${k}" ${p.skills.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</fieldset><p class="err" id="f-x" role="alert"></p><div class="row"><button class="go" id="f-save">Save person</button><button id="f-no">Cancel</button>${e.id ? `<button id="f-del">Remove from shift</button>` : ""}</div>`;
+  }
+}
+const ticks = n => [...document.querySelectorAll(`[name="${n}"]:checked`)].map(x => x.value);
+function saveEdit() {
+  const e = S.edit, z = sh(), bad = m => { $("#f-x").textContent = m; return false; }, name = txt($("#f-n").value, e.type === "job" ? 40 : 24);
+  if (!name) return bad("Give it a name.");
+  if (!$("#f-e").value || !$("#f-l").value) return bad("Fill in both times.");
+  let a = fromT($("#f-e").value), b = fromT($("#f-l").value); if (e.type === "person" && b === 0) b = z.len;
+  if (a > z.len || b > z.len) return bad(`Times must be inside the shift, ${clock(0)} to ${clock(z.len)}.`);
+  if (b < a || (e.type === "person" && b - a < 60)) return bad(e.type === "job" ? "The latest start is before the earliest one." : "That's less than an hour on shift.");
+  if (e.type === "job") {
+    const dur = num($("#f-d").value, 5, 720, 0), bays = ticks("f-b"), skill = $("#f-s").value; if (!dur) return bad("How many minutes does it take?"); if (!bays.length) return bad("Pick at least one bay.");
+    if (a + dur > z.len) return bad("It can't finish before the shift ends.");
+    const t = { id: e.id || "u" + Date.now().toString(36), project: $("#f-p").value, name, skill, bays, est: a, lst: Math.min(b, z.len - dur), dur, loss: num($("#f-c").value, 0, 60, 0) };
+    z.tasks = e.id ? z.tasks.map(o => o.id === e.id ? t : o) : [...z.tasks, t]; S.sel = t.id;
+  } else {
+    const skills = ticks("f-k"); if (!skills.length) return bad("Pick at least one skill.");
+    const old = z.people.find(p => p.id === e.id), p = { id: e.id || "u" + Date.now().toString(36), name, skills, from: a, to: b, home: old ? old.home : Object.keys(LAB.projects).slice(0, 1) };
+    z.people = e.id ? z.people.map(o => o.id === e.id ? p : o) : [...z.people, p];
+  }
+  S.edit = null; changed(); opts(); return true;
+}
+function prios(cur, by) {
+  const now = E.lost(cur.plan, cur.tasks);
+  $("#pr").innerHTML = Object.entries(LAB.projects).map(([k, v]) => `<li><span><b>${k}</b><br><span class="mute small">${v.what || "Your customer"}${now[k] ? `, losing ${days(now[k])} tonight` : ""}</span></span><span class="seg" role="group" aria-label="Priority for ${k}">${[[1, "Low"], [2, "Normal"], [3, "High"]].map(([n, t]) => `<button data-w="${n}" data-c1="${k}" aria-pressed="${v.weight === n}">${t}</button>`).join("")}</span></li>`).join("");
+}
+
+/* Take each person off the shift in turn and plan it again. */
+function spof() {
+  const z = sh(), rows = z.people.map(p => { const key = "x" + S.shift + p.id; cache[key] = cache[key] || (() => { const tasks = z.tasks.filter(t => t.who !== p.id); return E.lost(E.plan({ tasks, people: z.people.filter(o => o !== p), weights: W, tries: 250 }), tasks); })(); return [p, cache[key]]; });
+  const base = E.lost(steps([], false)[0].plan, z.tasks), bad = rows.filter(([, l]) => total(l) > total(base));
+  $("#sp").innerHTML = `<h3>${bad.length ? `${z.label} can't do without ${bad.map(([p]) => p.name).join(" or ").replace(/ or (?=.* or )/g, ", ")}` : `${z.label} can lose any one person`}</h3><p class="mute">${bad.length ? "Put these names on the on-call list first, and cross-train someone behind them." : "Everyone left covers the customer work. Two people out is another story."}</p><ul class="ch">${rows.map(([p, l]) => `<li><span>Without ${p.name}</span><span class="${total(l) > total(base) ? "err" : "mute"}">${total(l) > total(base) ? Object.entries(l).map(([k, v]) => `${k} loses ${days(v)}`).join(", ") : "nothing lost"}</span></li>`).join("")}</ul>`;
+}
+
+/* ---- When should a new run start? ---- */
+const DAYN = ["Tue", "Wed", "Thu"], abs = m => { const t = 19 * 60 + m; return `${DAYN[t / 1440 | 0]} ${String((t % 1440) / 60 | 0).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+const runSteps = () => S.steps || (S.steps = copy(L.runs[S.run].steps));
+function stepsUI() {
+  $("#rn").innerHTML = Object.entries(L.runs).map(([k, v]) => `<option value="${k}" ${k === S.run ? "selected" : ""}>${v.name}</option>`).join("");
+  $("#rc").innerHTML = Object.keys(LAB.projects).map(p => `<option ${p === (S.cust || L.runs[S.run].who) ? "selected" : ""}>${p}</option>`).join("");
+  $("#rs").innerHTML = runSteps().map((q, i) => `<div class="rs"><input aria-label="Step ${i + 1} name" data-q="name" data-i="${i}" maxlength="40" value="${esc(q.name)}"><select aria-label="Step ${i + 1} skill" data-q="skill" data-i="${i}">${Object.entries(L.skills).map(([k, v]) => `<option value="${k}" ${k === q.skill ? "selected" : ""}>${v}</option>`).join("")}</select>${i ? `<label>Hours after start<input type="number" data-q="after" data-i="${i}" min="0" max="40" step="0.5" value="${q.after}"></label><label>Can wait, min<input type="number" data-q="late" data-i="${i}" min="0" max="600" step="5" value="${q.late}"></label>` : `<span class="mute small zero">This is the start</span>`}<label>Minutes<input type="number" data-q="dur" data-i="${i}" min="5" max="480" step="5" value="${q.dur}"></label>${i ? `<button data-rm="${i}" aria-label="Remove step ${i + 1}">Remove</button>` : "<span></span>"}</div>`).join("");
+}
+function find() {
+  const q = runSteps().map((x, i) => ({ name: txt(x.name, 40) || "Step " + (i + 1), skill: x.skill, bays: L.skillBays[x.skill], after: i ? Math.round(num(x.after, 0, 40, 0) * 60) : 0, late: i ? num(x.late, 0, 600, 0) : 0, dur: num(x.dur, 5, 480, 30) })).sort((a, b) => a.after - b.after);
+  const H = L.horizon.map((k, i) => { const z = LAB.shifts[k]; return { key: k, off: i * 720, len: 720, tasks: z.tasks, people: z.people, plan: E.plan({ tasks: z.tasks, people: z.people, weights: W }) }; });
+  const out = []; for (let t = 0; t <= 2880 - q.at(-1).after - q.at(-1).dur; t += 30) out.push({ t, ...E.tryStart({ steps: q, horizon: H, t, weights: W, project: $("#rc").value || Object.keys(LAB.projects)[0], loss: L.runs[S.run].loss, tries: 60 }) });
+  S.found = { q, out }; const best = out.find(o => o.kind === "fits") || out.find(o => o.kind === "moves"); S.at = best ? best.t : out[0]?.t ?? null; foundUI();
+}
+const WHY = { skill: "nobody on that shift is trained for it", hands: "everyone trained for it is busy", bay: "every bay it needs is taken", handover: "it lands on top of shift change" };
+function foundUI() {
+  const F = S.found; if (!F) { $("#fr").innerHTML = `<p class="mute">Press Find start times.</p>`; return; }
+  if (!F.out.length) { $("#fr").innerHTML = `<h3>This run is longer than the two days planned</h3><p>Shorten it, or plan more shifts first.</p>`; return; }
+  const c = k => F.out.filter(o => o.kind === k).length, o = F.out.find(o => o.t === S.at), best = F.out.find(o => o.kind === "fits") || F.out.find(o => o.kind === "moves");
+  const nm = (k, id) => LAB.shifts[L.horizon[k]].people.find(p => p.id === id)?.name || id;
+  $("#fr").innerHTML = `<h3>${best ? `Start it ${abs(best.t)}` : "No start time works in the next two days"}</h3><p>${best ? (best.kind === "fits" ? "Every hands-on step lands when someone trained is free, and nothing else has to move. " : `It works if ${many(best.moved, "other job")} ${best.moved === 1 ? "moves" : "move"}. `) : "Add a person or loosen a step. "}Of ${F.out.length} half-hour starts, ${c("fits")} drop straight in, ${c("moves")} mean moving other work, and ${c("blocked")} would miss a step.</p>
+  <div class="scroll"><div class="strip" role="group" aria-label="Start times">${F.out.map(x => `<button class="${x.kind}" data-t="${x.t}" aria-pressed="${x.t === S.at}" aria-label="${abs(x.t)}, ${{ fits: "fits", moves: "fits if other work moves", blocked: "misses a step" }[x.kind]}" title="${abs(x.t)}"></button>`).join("")}</div><div class="stripl">${F.out.filter(x => (x.t - 300) % 360 === 0 || x.t === 0).map(x => `<span class="${x.t / 30 > F.out.length * .94 ? "end" : ""}" style="left:${x.t / 30 > F.out.length * .94 ? 100 : (x.t / 30 + .5) / F.out.length * 100}%">${abs(x.t)}</span>`).join("")}</div></div>
+  <div class="key" style="padding:0"><span><i style="background:var(--key)"></i>Drops straight in</span><span><i></i>Other work has to move</span><span><i class="hat"></i>Misses a step</span></div>
+  <div><h3 style="margin-bottom:8px">Starting ${abs(o.t)}</h3><ul class="ch">${F.q.map((q, i) => { const p = o.place.find(p => p.step === i); return p ? `<li><span>${esc(q.name)}</span><span>${abs(p.shift * 720 + p.start)}, ${nm(p.shift, p.person)}, ${bay(p.bay)}</span></li>` : `<li class="${i === o.at ? "drop" : ""}"><span>${esc(q.name)}</span><span>${i === o.at ? `${abs(o.t + q.after)}: ${WHY[o.why]}` : "not planned"}</span></li>`; }).join("")}</ul></div>
+  ${o.kind === "blocked" ? "" : `<div class="row"><button class="go" id="book">Add this run to the plan</button><span class="small mute">${o.kind === "moves" ? `${many(o.moved, "other job")} will move. Nothing is lost.` : "Nothing else moves."}</span></div>`}<p class="small" id="bk" role="status"></p>`;
+}
+function book() {
+  const o = S.found.out.find(o => o.t === S.at), project = $("#rc").value, loss = L.runs[S.run].loss, n = S.found.q;
+  for (const p of o.place) { const z = LAB.shifts[L.horizon[p.shift]], q = n[p.step], off = p.shift * 720; z.tasks.push({ id: "r" + Date.now().toString(36) + p.step, project, name: q.name, skill: q.skill, bays: q.bays, est: Math.max(0, o.t + q.after - off), lst: Math.min(z.len - q.dur, o.t + q.after + q.late - off), dur: q.dur, loss }); }
+  const t = abs(o.t), k = new Set(o.place.map(p => LAB.shifts[L.horizon[p.shift]].label)); changed(); draw(); foundUI(); $("#fr").insertAdjacentHTML("afterbegin", `<p><b>Added for ${project}, starting ${t}.</b> It's now in ${[...k].join(" and ")}. Switch shifts at the top to see it.</p>`);
+}
+
 document.addEventListener("click", async ev => {
   const b = ev.target.closest("button"); if (!b) return; const x = b.dataset;
-  if (x.s) S = { ...S, shift: x.s, ev: [], sel: L.shifts[x.s].tasks[0].id }, opts();
+  if (x.ed) { S.edit = { type: "job", id: S.sel }; draw(); $("#f-n").focus(); return; }
+  if (b.id === "addj" || b.id === "addp" || x.who) { S.edit = { type: b.id === "addj" ? "job" : "person", id: x.who || null }; draw(); $("#job").scrollIntoView({ block: "nearest" }); $("#f-n").focus({ preventScroll: true }); return; }
+  if (b.id === "f-save") { if (saveEdit()) { draw(); foundUI(); stepsUI(); } return; }
+  if (b.id === "f-no") { S.edit = null; draw(); return; }
+  if (b.id === "f-del") { const z = sh(), e = S.edit; if (e.type === "person" && z.people.length === 1) { $("#f-x").textContent = "A shift needs at least one person."; return; } if (e.type === "job") z.tasks = z.tasks.filter(t => t.id !== e.id); else z.people = z.people.filter(p => p.id !== e.id); S.edit = null; changed(); S.sel = z.tasks[0]?.id; opts(); draw(); foundUI(); return; }
+  if (x.w) { LAB.projects[x.c1].weight = +x.w; const ev2 = S.ev; changed(); S.ev = ev2; draw(); foundUI(); $(`[data-c1="${x.c1}"][data-w="${x.w}"]`).focus({ preventScroll: true }); return; }
+  if (b.id === "show") { S = { ...S, shift: "sat", silo: false, edit: null, sel: LAB.shifts.sat.tasks[0]?.id }; opts(); S.ev = LAB.shifts.sat.people.some(p => p.id === "zoe") ? [{ k: "out", who: "zoe", at: 60 }] : []; draw(); return; }
+  if (b.id === "addc") { const n = txt($("#cn").value, 24); if (!okName(n)) { $("#cx").textContent = "Type a name first."; return; } if (LAB.projects[n]) { $("#cx").textContent = "That one is already on the list."; return; } if (Object.keys(LAB.projects).length >= 14) { $("#cx").textContent = "That's the most this page shows."; return; } LAB.projects[n] = { what: "", weight: 2 }; $("#cn").value = ""; $("#cx").textContent = ""; changed(); opts(); draw(); stepsUI(); foundUI(); return; }
+  if (b.id === "sampleb") { try { localStorage.removeItem(KEY); } catch { } LAB = sample(); weigh(); for (const k in cache) delete cache[k]; S = { ...S, ev: [], edit: null, found: null, sel: LAB.shifts[S.shift].tasks[0].id }; opts(); draw(); stepsUI(); find(); return; }
+  if (b.id === "find") { find(); return; } if (x.t) { S.at = +x.t; foundUI(); $(`[data-t="${x.t}"]`).focus({ preventScroll: true }); return; } if (b.id === "book") { book(); return; }
+  if (x.rm) { S.steps.splice(+x.rm, 1); S.found = null; stepsUI(); foundUI(); return; }
+  if (b.id === "adds") { const l = runSteps(); if (l.length < 8) l.push({ name: "", skill: "liquid", after: Math.min(40, l.at(-1).after + 2), late: 30, dur: 30 }); S.found = null; stepsUI(); foundUI(); return; }
+  S.edit = null;
+  if (x.s) S = { ...S, shift: x.s, ev: [], sel: LAB.shifts[x.s].tasks[0].id }, opts();
   else if (x.v) S.view = x.v; else if (x.j) S.sel = x.j; else if (x.c) S.cause = x.c;
-  else if (x.p) { const e = PRE[S.shift][x.p][1]; S.ev = [...S.ev.filter(o => o.at <= e.at), e]; if (e.cause) S.cause = e.cause; }
+  else if (x.p) { const e = presets()[x.p][1]; S.ev = [...S.ev.filter(o => o.at <= e.at), e]; if (e.cause) S.cause = e.cause; }
   else if (b.id === "add") { const k = $("#k").value, e = { k, who: $("#wh").value, at: +$("#at").value }; if (k === "down") e.len = +$("#du").value; S.ev = [...S.ev.filter(o => o.at <= e.at), e]; }
   else if (b.id === "undo") S.ev = S.ev.slice(0, -1); else if (b.id === "reset") S.ev = []; else if (b.id === "silo") S.silo = !S.silo;
   else if (b.id === "mvb") { const at = S.ev.length ? S.ev.at(-1).at : 0; S.ev = [...S.ev, { k: "move", task: S.sel, who: $("#mv").value, at }]; }
@@ -165,11 +284,14 @@ document.addEventListener("click", async ev => {
   else return;
   draw(); if (x.j) $(`[data-j="${x.j}"]`)?.focus({ preventScroll: true });
 });
-document.addEventListener("change", e => { if (e.target.id === "lim") { S.limit = Math.max(1, +e.target.value || 3); draw(); } if (e.target.id === "k") opts(); });
+document.addEventListener("change", e => {
+  if (e.target.id === "rc") { S.cust = e.target.value; find(); return; }
+  if (e.target.id === "rn") { S.run = e.target.value; S.steps = null; S.cust = null; stepsUI(); find(); return; }
+  if (e.target.dataset.q) { const { q, i } = e.target.dataset; S.steps[i][q] = q === "name" || q === "skill" ? e.target.value : +e.target.value; S.found = null; foundUI(); return; } if (e.target.id === "lim") { S.limit = Math.max(1, +e.target.value || 3); draw(); } if (e.target.id === "k") opts(); });
 function opts() {
   const k = $("#k").value; $("#whl").textContent = { out: "Who", down: "Which bay", rush: "Which customer" }[k];
-  $("#wh").innerHTML = (k === "out" ? sh().people.map(p => [p.id, p.name]) : k === "down" ? BAYS.map(b => [b, bay(b)]) : Object.keys(L.projects).map(p => [p, p])).map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
+  $("#wh").innerHTML = (k === "out" ? sh().people.map(p => [p.id, p.name]) : k === "down" ? BAYS.map(b => [b, bay(b)]) : Object.keys(LAB.projects).map(p => [p, p])).map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
   $("#at").innerHTML = Array.from({ length: 22 }, (_, i) => (i + 1) * 30).map(m => `<option value="${m}" ${m === 180 ? "selected" : ""}>${clock(m)}</option>`).join(""); $("#du").disabled = k !== "down";
 }
-opts(); draw();
+opts(); draw(); stepsUI(); find();
 }

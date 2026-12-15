@@ -162,6 +162,49 @@
     }).sort((a, b) => (b.days * 24 + b.hours) - (a.days * 24 + a.hours));
   }
 
-  const api = { plan, check, lost, diff, escalate, repeats, canDo, cost, GAP };
+  /* When can a new run start? Each step is due a fixed time after the start and may be a little late.
+     steps:   [{name, skill, bays, after, late, dur}]   the first step is never late: it IS the start
+     horizon: [{key, off, len, tasks, people, plan}]    back-to-back shifts, off = minutes from the first one
+     Returns {kind:"fits"|"moves"|"blocked", place:[{step, shift, person, bay, start}], moved, at, why}             */
+  function windows(steps, horizon, t) {
+    return steps.map((s, i) => {
+      const a = t + s.after, b = a + (i ? s.late : 0);
+      return horizon.map((h, k) => ({ k, est: Math.max(0, a - h.off), lst: Math.min(h.len - s.dur, b - h.off) })).filter(w => w.est <= w.lst);
+    });
+  }
+  function tryStart({ steps, horizon, t, weights, project, loss = 1, tries = 120 }) {
+    const win = windows(steps, horizon, t), job = (s, i, w) => ({ id: "new" + i, project, name: s.name, skill: s.skill, bays: s.bays, est: w.est, lst: w.lst, dur: s.dur, loss });
+    const gone = win.findIndex(w => !w.length);
+    if (gone >= 0) return { kind: "blocked", at: gone, why: "handover", place: [] };
+    // First try: drop it into the gaps and touch nothing.
+    const extra = horizon.map(() => []), place = []; let stuck = -1, why = "";
+    steps.forEach((s, i) => {
+      if (stuck >= 0) return; let best = null, people = false, hands = false;
+      for (const w of win[i]) { const h = horizon[w.k], all = Object.entries(h.plan.assign).map(([id, a]) => ({ ...a, gap: id.startsWith("brk-") ? 0 : GAP })).concat(extra[w.k]);
+        for (const p of h.people) { if (!canDo(p, job(s, i, w))) continue; people = true;
+          const lo = Math.max(w.est, p.from), hi = Math.min(w.lst, p.to - s.dur); if (lo > hi) continue;
+          const mine = all.filter(b => b.person === p.id); if (slot(lo, hi, s.dur, mine, []) !== null) hands = true;
+          for (const bay of s.bays) { const x = slot(lo, hi, s.dur, mine, all.filter(b => b.bay === bay).concat()); if (x !== null && (!best || h.off + x < best.abs)) best = { abs: h.off + x, k: w.k, person: p.id, bay, start: x, end: x + s.dur }; } } }
+      if (best) { extra[best.k].push({ ...best, gap: GAP }); place.push({ step: i, shift: best.k, person: best.person, bay: best.bay, start: best.start }); }
+      else { stuck = i; why = !people ? "skill" : hands ? "bay" : "hands"; }
+    });
+    if (stuck < 0) return { kind: "fits", place, moved: 0 };
+    // Second try: let the planner move other work, as long as nothing new is lost. Steps near a handover may sit on either side.
+    const opts = win.reduce((acc, ws) => acc.flatMap(c => ws.map(w => [...c, w])), [[]]).slice(0, 4);
+    for (const c of opts) {
+      const out = []; let moved = 0, ok = true;
+      for (let k = 0; k < horizon.length && ok; k++) {
+        const add = c.map((w, i) => w.k === k ? job(steps[i], i, w) : null).filter(Boolean); if (!add.length) continue;
+        const h = horizon[k], p = plan({ tasks: [...h.tasks, ...add], people: h.people, weights, prev: h.plan, tries });
+        if (p.missed.some(id => !h.plan.missed.includes(id))) { ok = false; break; }
+        moved += diff(h.plan, p).filter(d => !d.id.startsWith("new")).length;
+        for (const j of add) { const a = p.assign[j.id]; out.push({ step: +j.id.slice(3), shift: k, person: a.person, bay: a.bay, start: a.start }); }
+      }
+      if (ok) return { kind: "moves", place: out.sort((a, b) => a.step - b.step), moved };
+    }
+    return { kind: "blocked", at: stuck, why, place };
+  }
+
+  const api = { tryStart, plan, check, lost, diff, escalate, repeats, canDo, cost, GAP };
   if (typeof module !== "undefined") module.exports = api; else root.Engine = api;
 })(typeof self !== "undefined" ? self : this);

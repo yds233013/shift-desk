@@ -48,3 +48,32 @@ test("escalation rules", () => {
   A.equal(E.escalate({ lostByProject: {}, limit: 3 }).level, "my call");
 });
 test("repeat rules", () => { const r = Object.fromEntries(E.repeats(D.log, D.sops).map(x => [x.cause, x.next])); A.deepEqual(r, { lid: "engineering fix", tips: "write SOP", incub: "write SOP", barcode: "SOP working", handoff: "SOP working", sensor: "watch" }); });
+
+const horizon = () => D.horizon.map((k, i) => { const s = D.shifts[k]; return { key: k, off: i * 720, len: 720, tasks: s.tasks, people: s.people, plan: E.plan(base(s)) }; });
+const full = r => r.steps.map(s => ({ ...s, after: s.after * 60, bays: D.skillBays[s.skill] }));
+function verify(r, steps, H, t) { // rebuild each shift with the new steps in it and check every rule again
+  if (r.kind === "blocked") return; A.equal(r.place.length, steps.length);
+  r.place.forEach((p, i) => { const abs = H[p.shift].off + p.start, due = t + steps[i].after; A.ok(abs >= due && abs <= due + (i ? steps[i].late : 0), `step ${i} off its time`); });
+  if (r.kind !== "fits") return;
+  H.forEach((h, k) => { const mine = r.place.filter(p => p.shift === k); if (!mine.length) return;
+    const tasks = [...h.tasks, ...mine.map(p => ({ id: "n" + p.step, project: "Heron", name: "x", ...steps[p.step], est: p.start, lst: p.start, loss: 1 }))];
+    const assign = { ...h.plan.assign, ...Object.fromEntries(mine.map(p => ["n" + p.step, { person: p.person, bay: p.bay, start: p.start, end: p.start + steps[p.step].dur }])) };
+    A.deepEqual(E.check({ assign, missed: h.plan.missed }, { tasks, people: h.people }), []); });
+}
+test("start finder: every offered start keeps each step on time and breaks no rule", () => {
+  const H = horizon();
+  for (const k in D.runs) { const steps = full(D.runs[k]), c = { fits: 0, moves: 0, blocked: 0 }, last = 2880 - steps.at(-1).after;
+    for (let t = 0; t < last; t += 30) { const r = E.tryStart({ steps, horizon: H, t, weights: W, project: "Heron", loss: 2, tries: 60 }); verify(r, steps, H, t); c[r.kind]++; }
+    console.log(k, JSON.stringify(c)); A.ok(c.fits + c.moves > 0 && c.blocked > 0); }
+});
+test("start finder: 300 random runs", () => {
+  const H = horizon(), sk = Object.keys(D.skillBays);
+  for (let i = 0; i < 300; i++) { let at = 0; const steps = Array.from({ length: ri(1, 5) }, (_, j) => { const skill = sk[ri(0, 3)]; if (j) at += ri(60, 500); return { name: "s", skill, bays: D.skillBays[skill], after: at, late: ri(0, 60), dur: ri(15, 90) }; });
+    const t = ri(0, 2000); verify(E.tryStart({ steps, horizon: H, t, weights: W, project: "Heron", tries: 20 }), steps, H, t); }
+});
+test("start finder: says why", () => {
+  const H = horizon().slice(0, 1).map(h => ({ ...h, people: h.people.filter(p => !p.skills.includes("robot")), plan: { assign: {}, missed: [] } }));
+  const go = s => E.tryStart({ steps: [{ name: "a", bays: ["B8"], after: 0, late: 0, dur: 30, ...s }], horizon: H, t: 700, weights: W, project: "Heron" });
+  A.equal(go({ skill: "robot" }).why, "handover");
+  A.equal(E.tryStart({ steps: [{ name: "a", skill: "robot", bays: ["B8"], after: 0, late: 0, dur: 30 }], horizon: H, t: 60, weights: W, project: "Heron" }).why, "skill");
+});
