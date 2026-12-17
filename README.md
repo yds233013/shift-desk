@@ -5,6 +5,8 @@ during the shift, and problems that keep coming back.
 
 Everything in the sample lab (projects, people, bays, incidents) is made up, and every page says so.
 
+Live: https://web-production-850e0d2d.up.railway.app (sign-in needed; ask me for a login).
+
 ## What it does
 
 | Page | What you do there |
