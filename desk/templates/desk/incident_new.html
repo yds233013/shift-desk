@@ -1,0 +1,20 @@
+{% extends "desk/base.html" %}{% load desk %}{% block title %}Log an incident{% endblock %}{% block body %}
+<h1>Log an incident</h1><p class="sub">{{ shift.label }}. Write it the way you would say it out loud. The desk reads it, works out the new plan and says who has to know.</p>
+{% if step != 'confirm' %}
+<div class="card"><form method="post">{% csrf_token %}<input type="hidden" name="step" value="read">
+<label>What happened?</label><textarea name="notes" rows="4" placeholder="e.g. B3 dropped a Juniper plate at 02:10, lid stuck to the gripper, media on the deck. Stopped the bay.">{{ note }}</textarea>
+<p class="small mute">Try: "{% with c=crew|last %}{{ c.person.name|first_name }}{% endwith %} feels sick and is going home" or "incubator door on B4 won't seal, CO2 dropping".</p>
+<button class="btn pri">Read it</button></form></div>
+{% else %}
+<div class="card"><h2>Check what the desk understood</h2><p class="small mute">Read by {% if guess.read_by == 'claude' %}Claude{% else %}keyword rules (no AI key set){% endif %}. Change anything that's wrong.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="step" value="save"><input type="hidden" name="read_by" value="{{ guess.read_by }}">
+<label>Note</label><textarea name="notes" rows="3">{{ note }}</textarea>
+<div class="row">
+<div><label>When</label><select name="at">{% for t in times %}<option value="{{ t.m }}" {% if t.m >= minute_now|add:-14 and t.m <= minute_now %}selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></div>
+<div><label>Known problem</label><select name="cause"><option value="">new / not sure</option>{% for c in causes %}<option value="{{ c.code }}" {% if c.code == guess.cause %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+<div><label>Bay that is down</label><select name="bay"><option value="">no bay down</option>{% for b in bays %}<option value="{{ b.code }}" {% if b.code == guess.bay %}selected{% endif %}>{{ b.code }} {{ b.name }}</option>{% endfor %}</select></div>
+<div><label>Bay back at</label><select name="bay_until"><option value="">end of shift</option>{% for t in times %}<option value="{{ t.m }}">{{ t.label }}</option>{% endfor %}</select></div>
+<div><label>Someone has to leave</label><select name="person"><option value="">nobody</option>{% for c in crew %}<option value="{{ c.person_id }}" {% if guess.person == c.person_id|stringformat:"s" %}selected{% endif %}>{{ c.person.name }}</option>{% endfor %}</select></div>
+<div><label>Hands-on minutes</label><input name="hands_on" type="number" min="0" value="30" style="width:100px"></div></div>
+<label style="display:flex;gap:8px;align-items:center;margin-top:14px"><input type="checkbox" name="safety" {% if guess.safety %}checked{% endif %}> Someone could get hurt (spill, broken glass, biohazard, pinch). The bay stays down until someone qualified clears it.</label>
+<p><button class="btn pri">Work out the new plan</button></p></form></div>{% endif %}{% endblock %}

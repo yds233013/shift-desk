@@ -1,0 +1,7 @@
+{% extends "desk/base.html" %}{% block title %}SOP {{ s.cause.name }}{% endblock %}{% block body %}
+<h1>SOP v{{ s.version }}: {{ s.cause.name }} {% if s.retired_at %}<span class="badge">replaced</span>{% else %}<span class="badge ok">live</span>{% endif %}</h1>
+<p class="sub">{{ s.cause.where }} · live since {{ s.live_from|date:"M j" }}{% if s.retired_at %} until {{ s.retired_at|date:"M j" }}{% endif %}</p>
+<div class="grid g2"><div class="card"><p><b>First sign:</b> {{ s.first_sign }}</p><ol class="steps">{% for x in s.steps %}<li>{{ x }}</li>{% endfor %}</ol>{% if role == 'ops' and not s.retired_at %}<a class="btn" href="/repeats/{{ s.cause.code }}/sop/">Update it</a>{% endif %}</div>
+<div class="card"><h2>Did it work?</h2><p>{{ after|length }} time{{ after|length|pluralize }} since it went live.</p>{% for i in after %}<p class="small"><a href="/incidents/{{ i.id }}/">#{{ i.id }}</a> {{ i.when|date:"M j H:i" }}: {{ i.notes }}</p>{% endfor %}
+{% if after|length >= 2 %}<div class="call bad">The procedure alone isn't stopping it. <a href="/repeats/">Ask engineering</a>.</div>{% endif %}
+<h3 style="margin-top:14px">Versions</h3>{% for v in versions %}<p class="small"><a href="/sops/{{ v.id }}/">v{{ v.version }}</a> {{ v.live_from|date:"M j" }}</p>{% endfor %}</div></div>{% endblock %}

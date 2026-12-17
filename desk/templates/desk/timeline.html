@@ -1,0 +1,14 @@
+<div class="tl">
+<div class="axis">{% for h in b.hours %}<span style="left:{{ h.left }}%">{{ h.label }}</span>{% endfor %}</div>
+{% for r in b.rows %}<div class="lane"><div class="who" title="{{ r.person.name }}">{{ r.person.name }}</div><div class="track">
+{% for h in b.hours %}<div class="grid-h" style="left:{{ h.left }}%"></div>{% endfor %}
+{% if r.on_from %}<div class="off" style="left:0;width:{{ r.on_from }}%"></div>{% endif %}
+{% if r.off_from is not None %}<div class="off" style="left:{{ r.off_from }}%;right:0"></div>{% endif %}
+{% for k in r.blocks %}<div class="blk {% if k.brk %}brk{% endif %} {% if k.status == 'done' %}done{% endif %} {% if k.changed %}chg{% endif %}" style="left:{{ k.left }}%;width:{{ k.width }}%;background:{{ k.color }}" title="{{ k.code }} {{ k.name }} · {{ k.start }}-{{ k.end }}{% if k.bay and not k.brk %} · {{ k.bay }}{% endif %}{% if k.status == 'done' %} · done{% endif %}">{% if k.brk %}break{% else %}{{ k.code }} {{ k.name }}{% endif %}</div>{% endfor %}
+{% if b.now_left is not None %}<div class="now" style="left:{{ b.now_left }}%"></div>{% endif %}
+</div></div>{% endfor %}
+<div class="legend"><span><i style="background:#3b82f6"></i>Heron</span><span><i style="background:#10b981"></i>Juniper</span><span><i style="background:#8b5cf6"></i>Cobalt</span><span><i style="background:#f59e0b"></i>Marlin</span><span><i style="background:#ef4444"></i>Sable</span><span><i style="background:#64748b"></i>Wren</span><span>faded = done</span><span>yellow outline = changed</span><span>hatched = not on shift</span></div>
+</div>
+{% if b.missed %}<div class="call bad"><b>Can't fit {{ b.missed|length }} job{{ b.missed|length|pluralize }}:</b>
+{% for m in b.missed %}{{ m.code }} {{ m.name }} ({{ m.project }}, window {{ m.window }}){% if not forloop.last %}; {% endif %}{% endfor %}.
+{% load desk %}{% if b.lost %}<br>Days lost: {% for k, v in b.lost.items %}{{ k }} {{ v|days }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</div>{% endif %}

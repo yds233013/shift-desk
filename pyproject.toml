@@ -1,0 +1,25 @@
+[project]
+name = "shift-desk"
+version = "1.0.0"
+description = "Shift planning, incident triage and repeat-problem tracking for a 24/7 robot lab"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "django>=5.1,<5.2",
+    "psycopg[binary]>=3.2,<3.3",
+    "gunicorn>=23",
+    "whitenoise>=6.7",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "pytest-django>=4.9", "ruff>=0.7"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "shiftdesk.settings"
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+ignore = ["RUF012", "BLE001"]  # Django Meta lists; the note reader must fall back to keywords on any Claude error

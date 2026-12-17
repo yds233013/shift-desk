@@ -1,0 +1,7 @@
+{% extends "desk/base.html" %}{% load desk %}{% block title %}Shifts{% endblock %}{% block body %}
+<h1>Shifts</h1><p class="sub">Day 07:00-19:00, night 19:00-07:00. New shifts are made from the weekly roster two days ahead.</p>
+<div class="card"><table><tr><th>Shift</th><th>Crew</th><th>Jobs</th><th>Plan</th><th>Can't fit</th><th></th></tr>
+{% for r in rows %}<tr><td><a href="/shifts/{{ r.s.id }}/"><b>{{ r.s.label }}</b></a><br><span class="badge {% if r.s.status == 'live' %}ok{% endif %}">{{ r.s.status }}</span></td>
+<td class="small">{{ r.crew|join:", " }}</td><td>{{ r.jobs }}</td><td>{% if r.plan %}v{{ r.plan.number }}<div class="small mute">{{ r.plan.reason }}</div>{% endif %}</td>
+<td>{% if r.lost %}<span class="bad">{% for k, v in r.lost.items %}{{ k }} {{ v|days }} {% endfor %}</span>{% else %}<span class="ok">nothing</span>{% endif %}</td>
+<td class="small"><a href="/shifts/{{ r.s.id }}/brief/">brief</a> · <a href="/shifts/{{ r.s.id }}/key-people/">who we can't lose</a> · <a href="/shifts/{{ r.s.id }}/handoff/">handoff</a></td></tr>{% endfor %}</table></div>{% endblock %}

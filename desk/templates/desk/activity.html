@@ -1,0 +1,3 @@
+{% extends "desk/base.html" %}{% block title %}Log{% endblock %}{% block body %}
+<h1>Log</h1><p class="sub">Every change, who made it and when.</p>
+<div class="card"><table>{% for e in rows %}<tr><td class="small mute" style="white-space:nowrap">{{ e.at|date:"D M j H:i" }}</td><td>{% if e.link %}<a href="{{ e.link }}">{{ e.what }}</a>{% else %}{{ e.what }}{% endif %}</td><td class="small">{{ e.user.username|default:"system" }}</td></tr>{% empty %}<tr><td class="mute">Nothing yet.</td></tr>{% endfor %}</table></div>{% endblock %}

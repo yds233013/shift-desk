@@ -1,0 +1,22 @@
+{% load static %}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Shift Desk{% endblock %} · Shift Desk</title><link rel="stylesheet" href="{% static 'desk/app.css' %}"></head><body>
+<div class="sample">Sample lab: every project, person, bay and incident here is made up.</div>
+<header class="top"><div class="topin">
+<a class="brand" href="/">Shift Desk<small>foundry operations</small></a>
+{% with p=request.path %}
+<nav class="main">
+<a href="/" class="{% if p == '/' %}on{% endif %}">Today</a>
+<a href="/shifts/" class="{% if '/shifts' in p or '/plans' in p %}on{% endif %}">Shifts</a>
+<a href="/incidents/" class="{% if '/incidents' in p %}on{% endif %}">Incidents</a>
+<a href="/leadership/" class="{% if '/leadership' in p %}on{% endif %}">Leadership{% if waiting %} <span class="badge bad">{{ waiting }}</span>{% endif %}</a>
+<a href="/repeats/" class="{% if '/repeats' in p or '/sops' in p %}on{% endif %}">Repeat problems</a>
+<a href="/projects/" class="{% if '/projects' in p %}on{% endif %}">Projects</a>
+<a href="/runs/" class="{% if '/runs' in p %}on{% endif %}">Start a run</a>
+<a href="/people/" class="{% if '/people' in p %}on{% endif %}">People</a>
+<a href="/activity/" class="{% if '/activity' in p %}on{% endif %}">Log</a>
+</nav>{% endwith %}
+<div class="who">{{ user.username }} <span class="badge acc">{{ role_name }}</span>
+<form method="post" action="/logout/" style="display:inline">{% csrf_token %}<button class="btn sm">Sign out</button></form></div>
+</div></header>
+<main>{% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}{% block body %}{% endblock %}</main>
+</body></html>

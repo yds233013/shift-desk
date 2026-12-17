@@ -1,0 +1,6 @@
+{% extends "desk/base.html" %}{% block title %}SOP: {{ c.name }}{% endblock %}{% block body %}
+<h1>{% if old %}Update{% else %}Write{% endif %} the SOP: {{ c.name }}</h1><p class="sub">{{ c.where }}. Short steps someone can follow at 3 a.m. One line per step.</p>
+<div class="grid g2"><div class="card"><form method="post">{% csrf_token %}<label>First sign (how you know it's this problem)</label><input name="first_sign" value="{% if old %}{{ old.first_sign }}{% else %}{{ c.sign }}{% endif %}" style="width:100%">
+<label>Steps</label><textarea name="steps" rows="9">{% if old %}{{ old.steps|join:"
+" }}{% endif %}</textarea><p><button class="btn pri">Make it live{% if old %} as v{{ old.version|add:1 }}{% endif %}</button></p></form></div>
+<div class="card"><h2>What the notes say</h2>{% for i in recent %}<p class="small"><b>{{ i.when|date:"M j H:i" }}</b> {{ i.notes }} <span class="mute">({{ i.hands_on_min }} min)</span></p>{% endfor %}</div></div>{% endblock %}

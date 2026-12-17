@@ -1,0 +1,25 @@
+{% extends "desk/base.html" %}{% load desk %}{% block title %}{{ shift.label }}{% endblock %}{% block body %}
+<h1>{{ shift.label }} <span class="badge {% if shift.status == 'live' %}ok{% endif %}">{{ shift.status }}</span></h1>
+<p class="sub">{{ shift.starts_at|time:"H:i" }} to {{ shift.ends_at|time:"H:i" }} · {{ crew|length }} people · {{ jobs|length }} jobs ·
+<a href="/shifts/{{ shift.id }}/brief/">brief</a> · <a href="/shifts/{{ shift.id }}/key-people/">who we can't lose</a> · <a href="/shifts/{{ shift.id }}/handoff/">handoff</a></p>
+{% if preview %}
+<div class="card" style="border-color:var(--acc)"><h2>What if: {% if preview.who_out %}{{ preview.who_out }} leaves{% endif %}{% if preview.down %}{% if preview.who_out %} and {% endif %}{{ preview.down.0.bay }} is down {{ preview.down.0.from }}-{{ preview.down.0.to }}{% endif %}{% if not preview.who_out and not preview.down %}re-plan from now{% endif %}</h2>
+{% if preview.w.new_loss %}<div class="call bad">New loss: {% for k, v in preview.w.new_loss.items %}{{ k }} {{ v|days }}{% if not forloop.last %}, {% endif %}{% endfor %}. Who has to know: <b>{{ preview.esc.level }}</b>. {{ preview.esc.why }}</div>
+{% else %}<div class="call">Every job that could be done before still gets done. {{ preview.changes|length }} change{{ preview.changes|length|pluralize }} to the plan.</div>{% endif %}
+{% with b=preview.b %}{% include "desk/timeline.html" %}{% endwith %}
+{% if preview.changes %}<details open><summary>What changes ({{ preview.changes|length }})</summary><ul>{% for c in preview.changes %}<li>{{ c }}</li>{% endfor %}</ul></details>{% endif %}
+<form method="post" action="/shifts/{{ shift.id }}/publish/" class="row" style="margin-top:10px">{% csrf_token %}<div style="flex:1"><label>Reason (everyone sees it)</label><input name="reason" style="width:100%" placeholder="e.g. Zoe went home sick at 02:00"></div><button class="btn pri">Make this the plan</button><a class="btn" href="/shifts/{{ shift.id }}/">Discard</a></form></div>
+{% endif %}
+<div class="card"><h2>Current plan {% if plan %}v{{ plan.number }}{% endif %}</h2>{% if b %}{% include "desk/timeline.html" %}{% endif %}</div>
+{% if role == 'ops' or role == 'leadership' %}
+<div class="card noprint"><h2>What if…</h2><p class="small mute">Try a change before it happens. Work already started stays where it is. Nothing changes until you press "Make this the plan".</p>
+<form method="post" class="row">{% csrf_token %}
+<div><label>From</label><select name="at">{% for t in times %}<option value="{{ t.m }}" {% if t.m >= minute_now and t.m < minute_now|add:30 %}selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></div>
+<div><label>Someone leaves</label><select name="person"><option value="">nobody</option>{% for c in crew %}<option value="{{ c.person_id }}">{{ c.person.name }}</option>{% endfor %}</select></div>
+<div><label>A bay goes down</label><select name="bay"><option value="">none</option>{% for x in bays %}<option value="{{ x.code }}">{{ x.code }} {{ x.name }}</option>{% endfor %}</select></div>
+<div><label>Bay back at</label><select name="bay_until"><option value="">end of shift</option>{% for t in times %}<option value="{{ t.m }}">{{ t.label }}</option>{% endfor %}</select></div>
+<div><button class="btn pri">Show me</button></div></form></div>{% endif %}
+<div class="grid g2"><div class="card"><h2>Jobs</h2><table><tr><th>Job</th><th>Window</th><th>Skill</th><th>If missed</th><th></th></tr>
+{% for j in jobs %}<tr><td><b>{{ j.code }}</b> {{ j.name }}<div class="small mute">{{ j.project }} · {{ j.bays|join:"/" }}</div></td><td class="small">{{ j.window }}<div class="mute">{{ j.minutes }} min</div></td><td class="small">{{ j.get_skill_display }}</td><td class="small">{{ j.days_lost|days }}</td><td><span class="badge {% if j.status == 'done' %}ok{% elif j.status == 'missed' %}bad{% endif %}">{{ j.status }}</span></td></tr>{% endfor %}</table></div>
+<div class="card"><h2>Plan history</h2><table>{% for p in history %}<tr><td><a href="/plans/{{ p.id }}/">v{{ p.number }}</a> {% if not p.published %}<span class="badge">draft</span>{% endif %}</td><td>{{ p.reason }}<div class="small mute">{{ p.made_by.username|default:"roster" }} · {{ p.made_at|date:"D H:i" }}</div></td><td class="small">{{ p.missed|length }} not fitted</td></tr>{% endfor %}</table></div></div>
+{% endblock %}
