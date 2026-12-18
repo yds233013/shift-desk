@@ -1,16 +1,21 @@
 from django.contrib.auth import views as auth
 from django.urls import path
+from django.views.generic import RedirectView
 
+from desk import setup_views as sv
 from desk import views as v
 
 urlpatterns = [
     path("login/", auth.LoginView.as_view(), name="login"),
     path("logout/", auth.LogoutView.as_view(), name="logout"),
     path("health/", v.health),
+    path("welcome/", sv.welcome, name="welcome"),
+    path("account/", sv.account, name="account"),
     path("", v.today, name="today"),
     path("shifts/", v.shifts, name="shifts"),
     path("shifts/<int:pk>/", v.shift_detail, name="shift"),
     path("shifts/<int:pk>/publish/", v.shift_publish, name="shift_publish"),
+    path("shifts/<int:pk>/edit/", v.shift_edit, name="shift_edit"),
     path("shifts/<int:pk>/key-people/", v.key_people, name="key_people"),
     path("shifts/<int:pk>/brief/", v.brief, name="brief"),
     path("shifts/<int:pk>/handoff/", v.handoff, name="handoff"),
@@ -30,6 +35,27 @@ urlpatterns = [
     path("projects/", v.projects, name="projects"),
     path("runs/", v.runs, name="runs"),
     path("runs/book/", v.run_book, name="run_book"),
-    path("people/", v.people, name="people"),
     path("activity/", v.activity, name="activity"),
+    path("people/", RedirectView.as_view(url="/setup/people/")),
+    # Lab setup
+    path("setup/", sv.setup, name="setup"),
+    path("setup/settings/", sv.site_settings, name="site_settings"),
+    path("setup/rebuild/", sv.rebuild, name="rebuild"),
+    path("setup/shifts/", sv.shift_types, name="setup_shifts"),
+    path("setup/shifts/new/", sv.shift_type_edit, name="shift_type_new"),
+    path("setup/shifts/<int:pk>/", sv.shift_type_edit, name="shift_type_edit"),
+    path("setup/shifts/<int:st>/crew/new/", sv.crew_pattern_edit, name="crew_pattern_new"),
+    path("setup/shifts/<int:st>/crew/<int:pk>/", sv.crew_pattern_edit, name="crew_pattern_edit"),
+    path("setup/jobs/", sv.job_templates, name="setup_jobs"),
+    path("setup/jobs/new/", sv.job_template_edit, name="job_template_new"),
+    path("setup/jobs/<int:pk>/", sv.job_template_edit, name="job_template_edit"),
+    path("setup/runs/", sv.run_types, name="setup_runs"),
+    path("setup/runs/new/", sv.run_type_edit, name="run_type_new"),
+    path("setup/runs/<int:pk>/", sv.run_type_edit, name="run_type_edit"),
+    path("setup/team/", sv.team, name="team"),
+    path("setup/team/new/", sv.team_edit, name="team_new"),
+    path("setup/team/<int:pk>/", sv.team_edit, name="team_edit"),
+    path("setup/<str:kind>/", sv.table, name="setup_table"),
+    path("setup/<str:kind>/new/", sv.table_edit, name="setup_new"),
+    path("setup/<str:kind>/<int:pk>/", sv.table_edit, name="setup_edit"),
 ]

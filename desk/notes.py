@@ -38,7 +38,7 @@ def by_keywords(note: str, causes, bays):
         if s > score:
             best, score = c, s
     bay = next((b.code for b in bays if re.search(rf"\b{b.code.lower()}\b", low)), "")
-    if not bay and best and best.where.startswith("B"):
+    if not bay and best and best.where in {b.code for b in bays}:
         bay = best.where
     safety = any(w in low for w in SAFETY_WORDS)
     return {"cause": best.code if best else "", "bay": bay, "safety": safety, "read_by": "keywords"}

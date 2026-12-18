@@ -1,0 +1,4 @@
+{% extends "desk/base.html" %}{% block title %}Password{% endblock %}{% block body %}
+<div class="ph"><div><h1>{% if forced %}Choose your password{% else %}Change password{% endif %}</h1>{% if forced %}<p class="sub">You signed in with a one-time password. Pick your own to continue.</p>{% endif %}</div></div>
+<div class="card" style="max-width:520px"><form method="post" class="form">{% csrf_token %}{{ form.non_field_errors }}
+{% for f in form %}{% include "desk/_field.html" %}{% endfor %}<button class="btn pri">Save password</button></form></div>{% endblock %}

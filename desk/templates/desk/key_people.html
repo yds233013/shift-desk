@@ -1,6 +1,6 @@
 {% extends "desk/base.html" %}{% load desk %}{% block title %}Who we can't lose{% endblock %}{% block body %}
-<h1>Who {{ shift.label }} can't do without</h1><p class="sub">For each person: re-plan the whole shift as if they never came in. If a customer loses days, that person needs a backup before the shift starts.</p>
-<div class="card"><table><tr><th>Person</th><th>Skills</th><th>If they are out</th></tr>
-{% for r in rows %}<tr><td><b>{{ r.person.name }}</b></td><td class="small">{{ r.person.skills|join:", " }}</td>
-<td>{% if r.lost %}<span class="bad">{% for k, v in r.lost.items %}{{ k }} loses {{ v|days }}{% if not forloop.last %}, {% endif %}{% endfor %}</span> <span class="badge bad">needs backup</span>{% else %}<span class="ok">the others cover it</span>{% endif %}</td></tr>{% endfor %}</table></div>
-<p><a href="/shifts/{{ shift.id }}/">Back to the shift</a></p>{% endblock %}
+<div class="ph"><div><div class="crumbs"><a href="/shifts/{{ shift.id }}/">{{ shift.label }}</a></div><h1>Coverage check</h1><p class="sub">For each person, the desk re-plans the whole shift as if they didn't come in. If a project loses days, line up a backup before the shift starts.</p></div></div>
+<div class="card flush"><table><tr><th>Person</th><th>Skills</th><th>If they are out</th></tr>
+{% for r in rows %}<tr><td><b>{{ r.person.name }}</b></td><td class="small">{{ r.person.skill_names|join:", " }}</td>
+<td>{% if r.lost %}<span class="bad">{% for k, v in r.lost.items %}{{ k }} loses {{ v|days }}{% if not forloop.last %}, {% endif %}{% endfor %}</span> <span class="pill bad">needs backup</span>{% else %}<span class="ok">The others cover it</span>{% endif %}</td></tr>{% endfor %}</table></div>
+{% endblock %}

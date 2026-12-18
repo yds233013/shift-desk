@@ -75,4 +75,3 @@ SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
 # Optional: Claude reads rough incident notes. Without a key the keyword rules are used.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")
-ESCALATION_DAY_LIMIT = int(os.environ.get("ESCALATION_DAY_LIMIT", "3"))

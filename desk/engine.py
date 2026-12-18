@@ -275,7 +275,7 @@ def try_start(steps, horizon, t, weights=None, project=None, loss=1, tries=80):
         best, people, hands = None, False, False
         for w in win[i]:
             h = horizon[w["k"]]
-            blocks = [{**a, "gap": 0 if tid.startswith("brk-") else GAP} for tid, a in h["plan"]["assign"].items()]
+            blocks = [{**a, "gap": 0 if tid.startswith("BRK-") else GAP} for tid, a in h["plan"]["assign"].items()]
             blocks += extra[w["k"]]
             for p in h["people"]:
                 if not can_do(p, job(s, i, w)):

@@ -1,21 +1,21 @@
 {% extends "desk/base.html" %}{% load desk %}{% block title %}Today{% endblock %}{% block body %}
-<h1>{{ shift.label }} <span class="badge {% if shift.status == 'live' %}ok{% endif %}">{{ shift.get_status_display|default:shift.status }}</span></h1>
-<p class="sub">{{ shift.starts_at|time:"H:i" }} to {{ shift.ends_at|time:"H:i" }} · lead {{ shift.lead.name }} · plan v{{ plan.number }} ({{ plan.reason }})</p>
+<div class="ph"><div><h1>{{ shift.label }} <span class="pill {% if shift.status == 'live' %}ok live{% endif %}">{{ shift.get_status_display }}</span></h1>
+<p class="sub">{{ shift.hours_label }}{% if shift.lead %} · lead {{ shift.lead.name }}{% endif %}{% if plan %} · plan v{{ plan.number }} ({{ plan.reason }}){% endif %}</p></div>
+<div class="actions"><a class="btn" href="/shifts/{{ shift.id }}/brief/">Shift brief</a><a class="btn" href="/shifts/{{ shift.id }}/handoff/">Handoff</a>{% if role == 'ops' or role == 'tech' %}<a class="btn pri" href="/incidents/new/">Log incident</a>{% endif %}</div></div>
+{% if setup_left and manage %}<div class="call warn small">Lab setup isn't finished: {% for s in setup_left %}<a href="{{ s.url }}">{{ s.name|lower }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}. <a href="/setup/">Open setup</a></div>{% endif %}
 <div class="grid g4">
-<div class="card"><div class="mute small">Jobs done</div><div class="stat">{{ done }}<small> / {{ total }}</small></div></div>
-<div class="card"><div class="mute small">Can't fit</div><div class="stat {% if b.missed %}bad{% endif %}">{{ b.missed|length }}</div>{% if b.lost %}<div class="small bad">{% for k, v in b.lost.items %}{{ k }} {{ v|days }} {% endfor %}</div>{% endif %}</div>
-<div class="card"><div class="mute small">Open incidents</div><div class="stat {% if open_inc %}warn{% endif %}">{{ open_inc|length }}</div></div>
-<div class="card"><div class="mute small">Something broke?</div><a class="btn pri" href="/incidents/new/" style="margin-top:6px">Log an incident</a></div>
+<div class="card kpi"><div class="lbl">Jobs done</div><div class="val">{{ done }}<small> / {{ total }}</small></div></div>
+<div class="card kpi"><div class="lbl">Can't fit</div><div class="val {% if b.missed %}bad{% endif %}">{{ b.missed|length|default:0 }}</div>{% if b.lost %}<div class="note bad">{% for k, v in b.lost.items %}{{ k }} {{ v|days }} {% endfor %}</div>{% endif %}</div>
+<div class="card kpi"><div class="lbl">Open incidents</div><div class="val {% if open_inc %}warn{% endif %}">{{ open_inc|length }}</div></div>
+<div class="card kpi"><div class="lbl">On shift</div><div class="val">{{ b.rows|length|default:0 }}</div>{% if next %}<div class="note mute">Next: <a href="/shifts/{{ next.id }}/">{{ next.label }}</a></div>{% endif %}</div>
 </div>
-<div class="card"><div class="row" style="justify-content:space-between"><h2>The plan</h2>
-<div class="row noprint"><a class="btn sm" href="/shifts/{{ shift.id }}/brief/">Start-of-shift brief</a><a class="btn sm" href="/shifts/{{ shift.id }}/">What if…</a><a class="btn sm" href="/shifts/{{ shift.id }}/handoff/">End-of-shift handoff</a></div></div>
-{% if b %}{% include "desk/timeline.html" %}{% endif %}</div>
+<div class="card"><div class="card-h"><h2>Plan</h2><a class="btn sm" href="/shifts/{{ shift.id }}/">Open shift</a></div>{% if b %}{% include "desk/timeline.html" %}{% else %}<p class="mute">No plan yet.</p>{% endif %}</div>
 <div class="grid g2">
-<div class="card"><h2>Next two hours</h2>{% if soon %}<table>{% for s in soon %}<tr><td><b>{{ s.at }}</b>{% if s.late %} <span class="badge warn">due</span>{% endif %}</td><td>{{ s.job.code }} {{ s.job.name }}<div class="small mute">{{ s.job.project }} · {{ s.bay }}</div></td><td>{{ s.who }}</td>
-<td>{% if role == 'ops' or role == 'tech' %}<form method="post" action="/jobs/{{ s.job.id }}/done/">{% csrf_token %}<input type="hidden" name="next" value="/"><button class="btn sm">Done</button></form>{% endif %}</td></tr>{% endfor %}</table>
-{% else %}<p class="mute">Nothing due{% if shift.status != 'live' %} (shift not running){% endif %}.</p>{% endif %}</div>
-<div class="card"><h2>Needs attention</h2>
-{% for i in open_inc %}<p><a href="/incidents/{{ i.id }}/">#{{ i.id }} {{ i.title }}</a> <span class="badge {% if i.status == 'waiting' %}bad{% else %}warn{% endif %}">{{ i.get_status_display }}</span><br><span class="small mute">{{ i.shift.label }} · {{ i.get_level_display }}</span></p>{% empty %}<p class="mute">No open incidents.</p>{% endfor %}
-{% for r in repeats %}<p><a href="/repeats/">{{ r.cause.name }}</a> <span class="badge {% if r.next == 'engineering fix' %}bad{% else %}warn{% endif %}">{{ r.next }}</span><br><span class="small mute">{{ r.n }} times in 30 days · {{ r.hours|hours }} hands-on · {{ r.days|days }} lost</span></p>{% endfor %}
-{% if next %}<p class="small mute">Next shift: <a href="/shifts/{{ next.id }}/">{{ next.label }}</a></p>{% endif %}</div>
+<div class="card flush"><h2>Next two hours</h2>{% if soon %}<table><tr><th>Start</th><th>Job</th><th>Who</th><th></th></tr>{% for s in soon %}<tr><td class="nowrap"><b>{{ s.at }}</b>{% if s.late %} <span class="pill warn">due</span>{% endif %}</td><td><b>{{ s.job.code }}</b> {{ s.job.name }}<div class="small mute">{{ s.job.project|default:"" }}{% if s.job.project %} · {% endif %}{{ s.bay }}</div></td><td class="small">{{ s.who }}</td>
+<td class="right">{% if role == 'ops' or role == 'tech' %}<form method="post" action="/jobs/{{ s.job.id }}/done/">{% csrf_token %}<input type="hidden" name="next" value="/"><button class="btn sm">Mark done</button></form>{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<p class="mute" style="padding:0 18px 16px">Nothing due{% if shift.status != 'live' %}: the shift hasn't started{% endif %}.</p>{% endif %}</div>
+<div class="card"><h2>Needs attention</h2><ul class="list">
+{% for i in open_inc %}<li><a href="/incidents/{{ i.id }}/"><b>#{{ i.id }} {{ i.title }}</b></a> <span class="pill {% if i.status == 'waiting' %}bad{% else %}warn{% endif %}">{{ i.get_status_display }}</span><div class="small mute">{{ i.shift.label }} · {{ i.get_level_display }}</div></li>{% endfor %}
+{% for r in repeats %}<li><a href="/repeats/"><b>{{ r.cause.name }}</b></a> <span class="pill {% if r.next == 'engineering fix' %}bad{% else %}warn{% endif %}">{{ r.next }}</span><div class="small mute">{{ r.n }} times in 30 days · {{ r.hours|hours }} hands-on · {{ r.days|days }} lost</div></li>{% endfor %}
+{% if not open_inc and not repeats %}<li class="mute">Nothing open.</li>{% endif %}</ul></div>
 </div>{% endblock %}

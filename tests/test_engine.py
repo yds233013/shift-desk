@@ -2,12 +2,14 @@
 import itertools
 import random
 
-from desk import engine, sample
+from desk import engine
+
+from .testlab import NIGHT, PEOPLE, SKILL_BAYS, engine_people, engine_tasks
 
 
 def lab(seed, n_tasks=10, n_people=3):
     r = random.Random(seed)
-    skills = ["culture", "liquid", "assay", "robot"]
+    skills = list(SKILL_BAYS)
     people = [{"id": f"p{i}", "name": f"P{i}", "skills": r.sample(skills, r.randint(1, 3)),
                "from": r.choice([0, 0, 60]), "to": r.choice([720, 720, 600])} for i in range(n_people)]
     tasks = []
@@ -16,7 +18,7 @@ def lab(seed, n_tasks=10, n_people=3):
         est = r.randint(0, 600)
         dur = r.choice([30, 45, 60, 90])
         tasks.append({"id": f"t{i}", "project": r.choice("ABC"), "name": f"T{i}", "skill": sk,
-                      "bays": r.sample(sample.SKILL_BAYS[sk], 1), "est": est,
+                      "bays": r.sample(SKILL_BAYS[sk], 1), "est": est,
                       "lst": min(720 - dur, est + r.randint(0, 180)), "dur": dur, "loss": r.choice([1, 2, 6])})
     return tasks, people
 
@@ -78,26 +80,20 @@ def test_repeat_rule():
     assert engine.next_step(5, True, 2) == "engineering fix"
 
 
-def test_sample_night_shift_fits_everything_and_one_person_per_project_does_not():
-    crew, jobs = sample.NIGHT_CREW, sample.NIGHT_JOBS
-    people = [{"id": k, "name": k, "skills": sample.PEOPLE[k][1], "from": f, "to": t} for k, f, t in crew]
-    tasks = [{"id": f"j{i}", "project": p, "name": n, "skill": s, "bays": b, "est": e, "lst": l, "dur": d, "loss": x}
-             for i, (p, n, s, b, e, l, d, x) in enumerate(jobs)]
+def test_test_night_shift_fits_everything_and_losing_skills_does_not():
+    people, tasks = engine_people(NIGHT), engine_tasks()
     assert engine.plan(tasks, people)["missed"] == []
-    home = [{**p, "projects": sample.PEOPLE[p["id"]][2]} for p in people]
-    assert len(engine.plan(tasks, home)["missed"]) >= 3
+    narrow = {n: sk[:1] for n, sk in PEOPLE.items()}
+    assert len(engine.plan(tasks, engine_people(NIGHT[:3], narrow))["missed"]) >= 2
 
 
 def test_start_finder_places_steps_legally():
-    crew, jobs = sample.NIGHT_CREW, sample.NIGHT_JOBS
-    people = [{"id": k, "name": k, "skills": sample.PEOPLE[k][1], "from": f, "to": t} for k, f, t in crew]
-    tasks = [{"id": f"j{i}", "project": p, "name": n, "skill": s, "bays": b, "est": e, "lst": l, "dur": d, "loss": x}
-             for i, (p, n, s, b, e, l, d, x) in enumerate(jobs)]
+    people, tasks = engine_people(NIGHT), engine_tasks()
     base = engine.plan(tasks, people, tries=100)
     hz = [{"off": 0, "len": 720, "tasks": tasks, "people": people, "plan": base},
           {"off": 720, "len": 720, "tasks": tasks, "people": people, "plan": base}]
-    steps = [{"name": "a", "skill": "liquid", "bays": sample.SKILL_BAYS["liquid"], "after": 0, "late": 0, "dur": 30},
-             {"name": "b", "skill": "assay", "bays": sample.SKILL_BAYS["assay"], "after": 180, "late": 20, "dur": 30}]
+    steps = [{"name": "a", "skill": "liquid-handling", "bays": SKILL_BAYS["liquid-handling"], "after": 0, "late": 0, "dur": 30},
+             {"name": "b", "skill": "assay", "bays": SKILL_BAYS["assay"], "after": 180, "late": 20, "dur": 30}]
     kinds = set()
     for t in range(0, 1200, 60):
         res = engine.try_start(steps, hz, t, tries=30)

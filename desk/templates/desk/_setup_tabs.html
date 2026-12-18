@@ -1,0 +1,13 @@
+<div class="tabs">{% with p=request.path %}
+<a href="/setup/" class="{% if p == '/setup/' %}on{% endif %}">Overview</a>
+<a href="/setup/people/" class="{% if '/setup/people' in p %}on{% endif %}">People</a>
+<a href="/setup/skills/" class="{% if '/setup/skills' in p %}on{% endif %}">Skills</a>
+<a href="/setup/bays/" class="{% if '/setup/bays' in p %}on{% endif %}">Bays</a>
+<a href="/setup/projects/" class="{% if '/setup/projects' in p %}on{% endif %}">Projects</a>
+<a href="/setup/shifts/" class="{% if '/setup/shifts' in p %}on{% endif %}">Shift pattern</a>
+<a href="/setup/jobs/" class="{% if '/setup/jobs' in p %}on{% endif %}">Recurring work</a>
+<a href="/setup/runs/" class="{% if '/setup/runs' in p %}on{% endif %}">Run types</a>
+<a href="/setup/problems/" class="{% if '/setup/problems' in p %}on{% endif %}">Problem types</a>
+<a href="/setup/team/" class="{% if '/setup/team' in p %}on{% endif %}">Team</a>
+<a href="/setup/settings/" class="{% if '/setup/settings' in p %}on{% endif %}">Settings</a>
+{% endwith %}</div>

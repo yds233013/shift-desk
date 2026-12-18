@@ -1,0 +1,6 @@
+{% extends "desk/base.html" %}{% load desk %}{% block title %}Run types{% endblock %}{% block body %}
+<div class="ph"><div><h1>Run types</h1><p class="sub">Multi-step runs whose later steps land on later shifts, like a 24-hour editing run. The run scheduler uses these to find start times that won't leave a step stranded at 3 a.m.</p></div>{% if manage %}<div class="actions"><a class="btn pri" href="/setup/runs/new/">Add run type</a></div>{% endif %}</div>
+{% include "desk/_setup_tabs.html" %}
+{% if rows %}<div class="card flush"><table><tr><th>Run</th><th>Project</th><th>Steps</th><th>Length</th><th>If a step is missed</th><th></th></tr>
+{% for r in rows %}<tr><td><b>{{ r.name }}</b></td><td class="small">{{ r.project|default:"—" }}</td><td class="small">{% for s in r.steps %}{{ s.name }}{% if not forloop.last %} → {% endif %}{% endfor %}</td><td class="small">{{ r.total_hours|floatformat:"-1" }} h</td><td class="small">{{ r.days_lost|days }}</td><td class="right">{% if manage %}<a class="btn sm" href="/setup/runs/{{ r.pk }}/">Edit</a>{% endif %}</td></tr>{% endfor %}</table></div>
+{% else %}<div class="card empty"><h2>No run types yet</h2><p>Add a run with its steps and how long after the start each one is due.</p>{% if manage %}<a class="btn pri" href="/setup/runs/new/">Add the first run type</a>{% endif %}</div>{% endif %}{% endblock %}

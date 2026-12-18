@@ -1,0 +1,8 @@
+{% extends "desk/base.html" %}{% block title %}{% if obj %}{{ obj }}{% else %}Add run type{% endif %}{% endblock %}{% block body %}
+<div class="ph"><div><div class="crumbs"><a href="/setup/runs/">Run types</a></div><h1>{% if obj %}{{ obj }}{% else %}Add run type{% endif %}</h1><p class="sub">The first step is the start itself (0 hours). "Can slip" is how many minutes late a step can be before the run is lost.</p></div></div>
+<div class="card"><form method="post" class="form">{% csrf_token %}
+{% if form.non_field_errors %}<div class="msg error">{% for e in form.non_field_errors %}{{ e }} {% endfor %}</div>{% endif %}
+<div class="row">{% include "desk/_field.html" with f=form.name %}{% include "desk/_field.html" with f=form.project %}{% include "desk/_field.html" with f=form.days_lost %}</div>
+<h2 style="margin-top:6px">Steps</h2><table class="steptable"><tr><th>Step</th><th>Skill</th><th>Hours after start</th><th>Can slip (min)</th><th>Takes (min)</th></tr>
+{% for r in form.step_rows %}<tr>{% for f in r %}<td>{{ f }}</td>{% endfor %}</tr>{% endfor %}</table>
+<div class="formbar"><button class="btn pri">Save</button><a class="btn ghost" href="/setup/runs/">Cancel</a><span class="spacer"></span>{% if obj %}<button class="btn danger" name="action" value="delete" formnovalidate onclick="return confirm('Delete this run type?')">Delete</button>{% endif %}</div></form></div>{% endblock %}

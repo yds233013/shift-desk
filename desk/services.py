@@ -1,16 +1,43 @@
 """Everything that changes data goes through here, so every change is checked and logged the same way."""
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 
-from django.conf import settings
+from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
 
-from . import engine, sample
-from .models import Bay, Cause, Crew, EngineeringAsk, Event, Handoff, Incident, Job, Person, Plan, Project, Shift, Sop
+from . import engine
+from .models import (
+    Bay,
+    Cause,
+    Crew,
+    CrewPattern,
+    EngineeringAsk,
+    Event,
+    Handoff,
+    Incident,
+    Job,
+    JobTemplate,
+    Person,
+    Plan,
+    Project,
+    RunType,
+    Shift,
+    ShiftType,
+    Site,
+    Skill,
+    Sop,
+)
 
-BREAK_BAYS = ["K1", "K2"]  # two break slots: at most two people on break at once
+
+def break_bays():
+    # Breaks use virtual "bays": their number caps how many people are on break at once.
+    return [f"BREAK{i + 1}" for i in range(max(1, Site.get().breaks_at_once))]
+
+
+def skill_bays(skill):
+    return [b.code for b in Bay.objects.filter(active=True) if skill in b.skills]
 
 
 def log(user, what, shift=None, link=""):
@@ -62,7 +89,8 @@ def _next_number(shift):
 
 def build_first_plan(shift, user=None, reason="Start-of-shift plan"):
     tasks, people, _ = inputs(shift)
-    p = engine.plan(tasks, people, weights())
+    now = shift.minute_now() if shift.status == "live" else 0  # nothing is planned in the past
+    p = engine.plan(tasks, people, weights(), now=now)
     return Plan.objects.create(shift=shift, number=_next_number(shift), assign=p["assign"], missed=p["missed"],
                                reason=reason, published=True, made_by=user)
 
@@ -115,7 +143,7 @@ def open_incident(shift, user, notes, at_min, cause=None, read_by="keywords", sa
     down = [{"bay": bay_down, "from": at_min, "to": bay_down_until or shift.length_min}] if bay_down else []
     out = [{"person": str(person_out.id), "from": at_min}] if person_out else []
     w = what_if(shift, at_min, down=down, out=out)
-    esc = engine.escalate(safety, w["new_loss"], settings.ESCALATION_DAY_LIMIT)
+    esc = engine.escalate(safety, w["new_loss"], Site.get().escalation_days)
     inc = Incident.objects.create(
         shift=shift, at_min=at_min, opened_by=user, notes=notes, cause=cause, read_by=read_by, safety=safety,
         bay_down=bay_down, bay_down_until=bay_down_until, person_out=person_out, hands_on_min=hands_on_min,
@@ -258,27 +286,15 @@ def accept_handoff(h, user, owners):
 
 
 # ---- Start finder ---------------------------------------------------------------------------------------------
-RUNS = {
-    "edit": {"project": "Juniper", "name": "Gene-editing run, 24 hours", "loss": 4, "steps": [
-        ("Plate the cells", "culture", 0, 0, 60), ("Transfect", "culture", 4, 30, 60),
-        ("Change media", "culture", 10, 45, 45), ("Image and count", "assay", 24, 60, 40)]},
-    "expr": {"project": "Cobalt", "name": "Protein expression, 18 hours", "loss": 3, "steps": [
-        ("Start the culture", "liquid", 0, 0, 30), ("Add inducer", "liquid", 3, 20, 30),
-        ("Harvest and spin", "liquid", 15, 45, 50), ("Yield readout", "assay", 18, 90, 40)]},
-    "bind": {"project": "Heron", "name": "Antibody binding, 6 hours", "loss": 2, "steps": [
-        ("Load plates", "liquid", 0, 0, 45), ("Wash and add detector", "liquid", 2, 15, 30),
-        ("Read plates", "assay", 3, 15, 30), ("Repeat read", "assay", 6, 30, 30)]},
-}
+def run_steps(run: RunType):
+    return [{"name": x["name"], "skill": x["skill"], "bays": skill_bays(x["skill"]), "after": x["after"],
+             "late": x["late"], "dur": x["dur"]} for x in run.steps]
 
 
-def run_steps(key):
-    r = RUNS[key]
-    return [{"name": n, "skill": s, "bays": sample.SKILL_BAYS[s], "after": a * 60, "late": late, "dur": d}
-            for n, s, a, late, d in r["steps"]]
-
-
-def horizon(first: Shift, n=5):
-    shifts = list(Shift.objects.filter(starts_at__gte=first.starts_at).order_by("starts_at")[:n])
+def horizon(first: Shift, hours=48):
+    """Back-to-back shifts from `first` covering the next `hours`."""
+    shifts = list(Shift.objects.filter(starts_at__gte=first.starts_at,
+                                       starts_at__lt=first.starts_at + timedelta(hours=hours)).order_by("starts_at"))
     out = []
     for s in shifts:
         tasks, people, _ = inputs(s)
@@ -289,33 +305,35 @@ def horizon(first: Shift, n=5):
     return out
 
 
-def scan_starts(key, first: Shift, step=30, hours=24):
-    hz, steps, r = horizon(first), run_steps(key), RUNS[key]
+def scan_starts(run: RunType, first: Shift, step=30, hours=24):
+    span = run.total_hours + hours + 13
+    hz, steps = horizon(first, span), run_steps(run)
     out = []
     begin = -(-hz[0]["now"] // step) * step  # next half hour from now; nothing starts in the past
+    proj = run.project.code if run.project else None
     for t in range(begin, begin + hours * 60, step):
-        res = engine.try_start(steps, hz, t, weights(), r["project"], r["loss"], tries=40)
+        res = engine.try_start(steps, hz, t, weights(), proj, run.days_lost, tries=40)
         out.append({"t": t, "when": timezone.localtime(first.starts_at + timedelta(minutes=t)), **res})
     return hz, steps, out
 
 
 @transaction.atomic
-def book_run(key, first: Shift, t, user):
-    hz, steps, r = horizon(first), run_steps(key), RUNS[key]
-    res = engine.try_start(steps, hz, t, weights(), r["project"], r["loss"], tries=80)
+def book_run(run: RunType, first: Shift, t, user):
+    hz, steps = horizon(first, run.total_hours + 37), run_steps(run)
+    proj = run.project.code if run.project else None
+    res = engine.try_start(steps, hz, t, weights(), proj, run.days_lost, tries=80)
     if res["kind"] == "blocked":
         return res, []
-    proj = Project.objects.get(code=r["project"])
     made = []
     for pl in res["place"]:
         h, s = hz[pl["shift"]], steps[pl["step"]]
         shift = h["shift"]
         n = Job.objects.filter(shift=shift, code__startswith="RUN").count() + 1
-        j = Job.objects.create(shift=shift, code=f"RUN{n}", project=proj, name=f"{r['name']}: {s['name']}",
+        j = Job.objects.create(shift=shift, code=f"RUN{n}", project=run.project, name=f"{run.name}: {s['name']}",
                                skill=s["skill"], bays=s["bays"], earliest=pl["start"],
                                latest=pl["start"] if pl["step"] == 0 else min(pl["start"] + s["late"],
                                                                                 shift.length_min - s["dur"]),
-                               minutes=s["dur"], days_lost=r["loss"])
+                               minutes=s["dur"], days_lost=run.days_lost)
         tasks, people, _jobs = inputs(shift)
         cur = shift.current_plan()
         prev = cur.as_dict() if cur else None
@@ -325,88 +343,150 @@ def book_run(key, first: Shift, t, user):
             p["assign"][j.code] = {"person": pl["person"], "bay": pl["bay"], "start": pl["start"],
                                    "end": pl["start"] + s["dur"]}
             p["missed"] = [m for m in p["missed"] if m != j.code]
-        publish(shift, p, f"Booked {r['name']}, step {pl['step'] + 1}: {s['name']}", user)
+        publish(shift, p, f"Booked {run.name}, step {pl['step'] + 1}: {s['name']}", user)
+        Shift.objects.filter(pk=shift.pk).update(edited=True)
         made.append(j)
-    log(user, f"Booked {r['name']} starting {timezone.localtime(first.starts_at + timedelta(minutes=t)):%a %H:%M}")
+    log(user, f"Booked {run.name} starting {timezone.localtime(first.starts_at + timedelta(minutes=t)):%a %H:%M}")
     return res, made
 
 
-# ---- Keeping the roster filled and the demo moving ---------------------------------------------------------------
-def shift_starts(day):
-    tz = timezone.get_current_timezone()
-    return [timezone.make_aware(datetime.combine(day, time(7)), tz),
-            timezone.make_aware(datetime.combine(day, time(19)), tz)]
+# ---- Shifts from the weekly pattern ------------------------------------------------------------------------------
+def _code_prefix(project):
+    if not project:
+        return "JOB"
+    letters = "".join(ch for ch in project.code.upper() if ch.isalnum())
+    return letters[:3] or "JOB"
 
 
-def make_shift(start, with_plan=True):
-    local = timezone.localtime(start)
-    crew, jobs = sample.roster(local)
-    s = Shift.objects.create(starts_at=start, kind="night" if local.hour >= 12 else "day")
-    people = {p.name: p for p in Person.objects.all()}
-    projects = {p.code: p for p in Project.objects.all()}
-    members = []
-    for key, f, t in crew:
-        person = people[sample.PEOPLE[key][0]]
-        Crew.objects.create(shift=s, person=person, from_min=f, to_min=t)
-        members.append((person, f, t))
-    s.lead = members[0][0]
+def next_job_code(shift, project):
+    prefix = _code_prefix(project)
+    n = 1
+    while Job.objects.filter(shift=shift, code=f"{prefix}{n}").exists():
+        n += 1
+    return f"{prefix}{n}"
+
+
+def add_break(shift, crew):
+    site = Site.get()
+    if not site.break_minutes:
+        return
+    f, t = crew.from_min, crew.to_min
+    if t - f < 6 * 60:  # no planned break on short stints
+        return
+    Job.objects.update_or_create(
+        shift=shift, code=f"BRK-{crew.person_id}",
+        defaults={"name": "Break", "bays": break_bays(), "earliest": f + int((t - f) * .33),
+                  "latest": f + int((t - f) * .62), "minutes": site.break_minutes, "days_lost": .4,
+                  "person_only": crew.person})
+
+
+def make_shift(st: ShiftType, start, with_plan=True):
+    wd = timezone.localtime(start).weekday()
+    s = Shift.objects.create(shift_type=st, name=st.name, starts_at=start, length_min=st.length_min)
+    for cp in st.crew_patterns.filter(person__active=True).select_related("person"):
+        if wd not in cp.days:
+            continue
+        to = min(cp.to_min if cp.to_min is not None else st.length_min, st.length_min)
+        c = Crew.objects.create(shift=s, person=cp.person, from_min=min(cp.from_min, to), to_min=to)
+        if cp.is_lead and not s.lead_id:
+            s.lead = cp.person
+        add_break(s, c)
+    if not s.lead_id:
+        first = s.crew.select_related("person").first()
+        s.lead = first.person if first else None
     s.save()
-    counts: dict = {}
-    for proj, name, skill, bays, est, lst, dur, loss in jobs:
-        letter = proj[0]
-        counts[letter] = counts.get(letter, 0) + 1
-        Job.objects.create(shift=s, code=f"{letter}{counts[letter]}", project=projects[proj], name=name, skill=skill,
-                           bays=bays, earliest=est, latest=lst, minutes=dur, days_lost=loss)
-    for person, f, t in members:
-        Job.objects.create(shift=s, code=f"BRK-{person.id}", name="Break", bays=BREAK_BAYS,
-                           earliest=f + int((t - f) * .33), latest=f + int((t - f) * .62), minutes=30, days_lost=.4,
-                           person_only=person)
+    for jt in st.job_templates.filter(active=True).select_related("project"):
+        if wd not in jt.days or (jt.project and not jt.project.active):
+            continue
+        Job.objects.create(shift=s, code=next_job_code(s, jt.project), project=jt.project, name=jt.name,
+                           skill=jt.skill, bays=jt.bays or skill_bays(jt.skill), earliest=jt.earliest,
+                           latest=jt.latest, minutes=jt.minutes, days_lost=jt.days_lost)
     if with_plan:
-        build_first_plan(s)
+        build_first_plan(s, reason="Start-of-shift plan")
     return s
 
 
+def shift_starts(st: ShiftType, day):
+    tz = timezone.get_current_timezone()
+    return timezone.make_aware(datetime.combine(day, st.start), tz)
+
+
 def ensure_shifts(days_ahead=2):
-    """Create any missing shifts from the roster, from the one running now until `days_ahead` days out."""
+    """Create any missing shifts from the weekly pattern, from the one running now until `days_ahead` days out."""
     today = timezone.localdate()
     made = []
-    for d in range(-1, days_ahead + 1):
-        for st in shift_starts(today + timedelta(days=d)):
-            if st + timedelta(hours=12) <= timezone.now():
+    for st in ShiftType.objects.filter(active=True):
+        for d in range(-1, days_ahead + 1):
+            day = today + timedelta(days=d)
+            if day.weekday() not in st.days:
                 continue
-            if not Shift.objects.filter(starts_at=st).exists():
-                made.append(make_shift(st))
+            start = shift_starts(st, day)
+            if start + timedelta(minutes=st.length_min) <= timezone.now():
+                continue
+            if not Shift.objects.filter(shift_type=st, starts_at=start).exists():
+                made.append(make_shift(st, start))
     return made
 
 
-def demo_progress():
-    """Demo only: the run system reports a job done once its planned end has passed."""
+def rebuild_upcoming():
+    """After the weekly pattern changes: rebuild shifts that have not started and were not changed by hand."""
     now = timezone.now()
-    for s in Shift.objects.filter(starts_at__lte=now, starts_at__gte=now - timedelta(days=3)):
-        cur = s.current_plan()
-        if not cur:
+    gone = list(Shift.objects.filter(starts_at__gt=now, edited=False, incidents__isnull=True))
+    # A running shift is rebuilt only while nobody has touched it: no hand edits, incidents or finished work.
+    gone += [x for x in Shift.objects.filter(starts_at__lte=now, starts_at__gt=now - timedelta(days=1), edited=False,
+                                             incidents__isnull=True).exclude(jobs__status="done").distinct()
+             if x.status == "live"]
+    n = len(gone)
+    Shift.objects.filter(pk__in=[x.pk for x in gone]).delete()
+    ensure_shifts()
+    return n
+
+
+def close_out():
+    """When a shift ends, work the plan could not fit and nobody did is recorded as missed."""
+    now = timezone.now()
+    for s in Shift.objects.filter(starts_at__lte=now - timedelta(minutes=1), starts_at__gte=now - timedelta(days=3)):
+        if s.status != "closed":
             continue
-        m = s.minute_now()
-        ids = [code for code, a in cur.assign.items() if a["end"] <= m]
-        Job.objects.filter(shift=s, code__in=ids, status="open").update(status="done", done_at=now)
-        if s.status == "closed":
+        cur = s.current_plan()
+        if cur:
             Job.objects.filter(shift=s, code__in=cur.missed, status="open").update(status="missed")
 
 
 def current_shift():
     now = timezone.now()
-    return (Shift.objects.filter(starts_at__lte=now).order_by("-starts_at").first()
-            or Shift.objects.order_by("starts_at").first())
+    live = [s for s in Shift.objects.filter(starts_at__lte=now, starts_at__gte=now - timedelta(days=2))
+            if s.status == "live"]
+    if live:
+        return max(live, key=lambda s: s.crew.count())
+    return (Shift.objects.filter(starts_at__gt=now).order_by("starts_at").first()
+            or Shift.objects.order_by("-starts_at").first())
 
 
-def ensure_people_and_lab():
-    for code, what, kind, prio, lead in sample.PROJECTS:
-        Project.objects.get_or_create(code=code, defaults={"what": what, "customer_kind": kind, "priority": prio,
-                                                           "lead": lead})
-    for code, name, skills in sample.BAYS:
-        Bay.objects.get_or_create(code=code, defaults={"name": name, "skills": skills})
-    for name, skills, home in sample.PEOPLE.values():
-        Person.objects.get_or_create(name=name, defaults={"skills": skills, "home_projects": home})
-    for code, name, where, sign, fix, kw in sample.CAUSES:
-        Cause.objects.get_or_create(code=code, defaults={"name": name, "where": where, "sign": sign, "fix_idea": fix,
-                                                         "keywords": kw})
+# ---- Changing one shift by hand ----------------------------------------------------------------------------------
+def replan(shift, user, reason):
+    """Re-plan after a hand change. A live shift keeps the work already started."""
+    tasks, people, jobs = inputs(shift)
+    cur = shift.current_plan()
+    if shift.status == "live" and cur:
+        prev = cur.as_dict()
+        p = engine.plan(tasks, people, weights(), now=shift.minute_now(), prev=prev, locks=locks_for(jobs, prev))
+    else:
+        p = engine.plan(tasks, people, weights())
+    Shift.objects.filter(pk=shift.pk).update(edited=True)
+    return publish(shift, p, reason, user)
+
+
+def setup_status():
+    steps = [
+        ("Skills", Skill.objects.exists(), "/setup/skills/", "The kinds of work that need a trained person."),
+        ("Bays", Bay.objects.exists(), "/setup/bays/", "Workcells, instruments and benches, with the work each can do."),
+        ("People", Person.objects.exists(), "/setup/people/", "Everyone who works shifts, with their skills."),
+        ("Projects", Project.objects.exists(), "/setup/projects/", "Customer and internal programs, with priority."),
+        ("Shift pattern", CrewPattern.objects.exists(), "/setup/shifts/",
+         "Shift times and who normally works each one."),
+        ("Recurring work", JobTemplate.objects.exists(), "/setup/jobs/",
+         "Jobs that repeat on a shift, e.g. feeds, reads, calibrations."),
+        ("Team accounts", User.objects.count() > 1, "/setup/team/", "Logins for your leads, techs and leadership."),
+    ]
+    return [{"name": n, "done": d, "url": u, "help": h} for n, d, u, h in steps]

@@ -1,0 +1,14 @@
+{% extends "desk/base.html" %}{% block title %}Lab setup{% endblock %}{% block body %}
+<div class="ph"><div><h1>Lab setup</h1><p class="sub">What the planner knows about {{ site.name }}. Change anything here and the shifts that haven't started yet are rebuilt from it.</p></div>
+{% if manage %}<div class="actions"><form method="post" action="/setup/rebuild/">{% csrf_token %}<button class="btn">Rebuild upcoming shifts</button></form></div>{% endif %}</div>
+{% include "desk/_setup_tabs.html" %}
+<div class="grid g21"><div class="card"><div class="card-h"><h2>Getting started</h2><span class="small mute">{{ done }} of {{ steps|length }} done</span></div>
+<div class="bar"><i style="width:{% widthratio done steps|length 100 %}%"></i></div>
+<ul class="checklist">{% for s in steps %}<li><span class="tick {% if s.done %}done{% endif %}">{% if s.done %}✓{% endif %}</span><div class="t"><b>{{ s.name }}</b><span class="small mute">{{ s.help }}</span></div><a class="btn sm" href="{{ s.url }}">{% if s.done %}Edit{% else %}Set up{% endif %}</a></li>{% endfor %}</ul></div>
+<div class="card"><h2>In the lab now</h2><table>
+<tr><td>People</td><td class="right"><a href="/setup/people/">{{ counts.people }}</a></td></tr><tr><td>Skills</td><td class="right"><a href="/setup/skills/">{{ counts.skills }}</a></td></tr>
+<tr><td>Bays</td><td class="right"><a href="/setup/bays/">{{ counts.bays }}</a></td></tr><tr><td>Projects</td><td class="right"><a href="/setup/projects/">{{ counts.projects }}</a></td></tr>
+<tr><td>Shift types</td><td class="right"><a href="/setup/shifts/">{{ counts.shifts }}</a></td></tr><tr><td>Recurring jobs</td><td class="right"><a href="/setup/jobs/">{{ counts.jobs }}</a></td></tr>
+<tr><td>Run types</td><td class="right"><a href="/setup/runs/">{{ counts.runs }}</a></td></tr><tr><td>Problem types</td><td class="right"><a href="/setup/problems/">{{ counts.causes }}</a></td></tr>
+<tr><td>Team logins</td><td class="right"><a href="/setup/team/">{{ counts.team }}</a></td></tr></table>
+<p class="small mute" style="margin-top:12px">Time zone {{ site.timezone }} · escalate at {{ site.escalation_days }} days lost · {{ site.break_minutes }}-minute breaks. <a href="/setup/settings/">Settings</a></p></div></div>{% endblock %}

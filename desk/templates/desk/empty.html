@@ -1,1 +1,6 @@
-{% extends "desk/base.html" %}{% block body %}<div class="card"><h1>No shifts yet</h1><p>Run <code>python manage.py seed_demo</code>.</p></div>{% endblock %}
+{% extends "desk/base.html" %}{% block title %}Today{% endblock %}{% block body %}
+<div class="ph"><div><h1>Welcome to Shift Desk</h1><p class="sub">There are no shifts yet. Tell the desk about {{ site.name }} and it builds each shift's plan for you: who does what, on which bay, and when.</p></div></div>
+<div class="grid g21"><div class="card"><div class="card-h"><h2>Set up your lab</h2><span class="small mute">{{ done }} of {{ steps|length }} done</span></div>
+<div class="bar"><i style="width:{% widthratio done steps|length 100 %}%"></i></div>
+<ul class="checklist">{% for s in steps %}<li><span class="tick {% if s.done %}done{% endif %}">{% if s.done %}✓{% endif %}</span><div class="t"><b>{{ s.name }}</b><span class="small mute">{{ s.help }}</span></div>{% if manage %}<a class="btn sm {% if not s.done %}pri{% endif %}" href="{{ s.url }}">{% if s.done %}Edit{% else %}Set up{% endif %}</a>{% endif %}</li>{% endfor %}</ul></div>
+<div class="card"><h2>How it works</h2><ol class="steps"><li>Each shift is built from your shift pattern: the crew and the recurring work.</li><li>The planner assigns every job to a trained person and a free bay, inside its time window.</li><li>When something breaks, log it in plain words. The desk re-plans the rest of the shift and says who has to know.</li><li>Problems that repeat become SOPs, then engineering requests.</li></ol></div></div>{% endblock %}

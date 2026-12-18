@@ -1,0 +1,11 @@
+{% extends "desk/base.html" %}{% block title %}{% if obj %}Edit {{ cfg.one }}{% else %}Add {{ cfg.one }}{% endif %}{% endblock %}{% block body %}
+<div class="ph"><div><div class="crumbs"><a href="{{ back }}">{{ cfg.title }}</a></div><h1>{% if obj %}{{ obj }}{% else %}Add {{ cfg.one }}{% endif %}</h1>{% if cfg.help %}<p class="sub">{{ cfg.help }}</p>{% endif %}</div></div>
+<div class="card" style="max-width:760px"><form method="post" class="form">{% csrf_token %}
+{% if form.non_field_errors %}<div class="msg error">{% for e in form.non_field_errors %}{{ e }} {% endfor %}</div>{% endif %}
+{% for f in form %}{% include "desk/_field.html" %}{% endfor %}
+<div class="formbar"><button class="btn pri">Save</button>{% if not obj and kind != 'settings' %}<button class="btn" name="another" value="1">Save and add another</button>{% endif %}<a class="btn ghost" href="{{ back }}">Cancel</a>
+<span class="spacer"></span>{% if obj and not no_delete %}<button class="btn danger" name="action" value="delete" formnovalidate onclick="return confirm('Delete {{ obj|escapejs }}?')">Delete</button>{% endif %}</div></form></div>
+{% if kind == 'team' and obj and obj != user %}<div class="card" style="max-width:760px"><h2>Access</h2><form method="post" class="row">{% csrf_token %}
+<button class="btn" name="action" value="reset" onclick="return confirm('Make a new one-time password for {{ obj.username|escapejs }}?')">Reset password</button>
+{% if obj.is_active %}<button class="btn danger" name="action" value="disable">Disable sign-in</button>{% else %}<button class="btn" name="action" value="enable">Enable sign-in</button>{% endif %}</form></div>{% endif %}
+{% endblock %}

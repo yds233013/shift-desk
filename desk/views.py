@@ -9,9 +9,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import engine, notes, services
+from .forms import CrewAddForm, OneOffJobForm
 from .models import (
     ROLES,
-    SKILLS,
     Bay,
     Cause,
     Crew,
@@ -23,12 +23,16 @@ from .models import (
     Person,
     Plan,
     Project,
+    RunType,
     Shift,
+    Site,
     Sop,
+    skill_names,
 )
 
-COLORS = {"Heron": "#3b82f6", "Juniper": "#10b981", "Cobalt": "#8b5cf6", "Marlin": "#f59e0b", "Sable": "#ef4444",
-          "Wren": "#64748b"}
+
+def colors():
+    return dict(Project.objects.values_list("code", "color"))
 
 
 def role(request):
@@ -37,6 +41,8 @@ def role(request):
 
 
 def need(request, *roles):
+    if request.user.is_superuser:
+        return
     if role(request) not in roles:
         raise PermissionDenied(f"This needs one of: {', '.join(ROLES[r] for r in roles)}")
 
@@ -47,7 +53,7 @@ def health(request):
 
 def fresh():
     services.ensure_shifts()
-    services.demo_progress()
+    services.close_out()
 
 
 def hhmm(shift, minute):
@@ -58,6 +64,7 @@ def board(shift, plan_dict, tasks, people, jobs=None, now=None, changed=(), down
     """Everything the timeline template needs, for any plan (published or a what-if)."""
     jobs = {j.code: j for j in (jobs or shift.jobs.select_related("project"))}
     by = {t["id"]: t for t in tasks}
+    pal = colors()
     rows = []
     for p in people:
         blocks = []
@@ -71,7 +78,7 @@ def board(shift, plan_dict, tasks, people, jobs=None, now=None, changed=(), down
                 "code": tid, "name": t["name"], "project": t["project"], "bay": a.get("bay"),
                 "left": a["start"] / shift.length_min * 100, "width": (a["end"] - a["start"]) / shift.length_min * 100,
                 "start": hhmm(shift, a["start"]), "end": hhmm(shift, a["end"]), "brk": bool(t.get("who")),
-                "color": COLORS.get(t["project"], "#94a3b8"), "status": j.status if j else "open",
+                "color": pal.get(t["project"]) or "#64748b", "status": j.status if j else "open",
                 "changed": tid in changed, "job_id": j.id if j else None})
         rows.append({"person": p, "blocks": sorted(blocks, key=lambda b: b["left"]),
                      "off_from": p["to"] / shift.length_min * 100 if p["to"] < shift.length_min else None,
@@ -80,7 +87,8 @@ def board(shift, plan_dict, tasks, people, jobs=None, now=None, changed=(), down
     missed = [{"code": tid, **by[tid], "window": f"{hhmm(shift, by[tid]['est'])}-{hhmm(shift, by[tid]['lst'])}"}
               for tid in plan_dict["missed"] if tid in by and not by[tid].get("who")]
     lost = engine.lost(plan_dict, tasks)
-    return {"rows": rows, "hours": hours, "missed": missed, "lost": lost,
+    used = sorted({t["project"] for t in tasks if t.get("project")})
+    return {"legend": [{"code": c, "color": pal.get(c) or "#64748b"} for c in used], "rows": rows, "hours": hours, "missed": missed, "lost": lost,
             "now_left": now / shift.length_min * 100 if now is not None else None,
             "down": [{"bay": d["bay"], "from": hhmm(shift, d["from"]), "to": hhmm(shift, d["to"])} for d in down]}
 
@@ -102,8 +110,9 @@ def describe(change, shift, names):
 def today(request):
     fresh()
     shift = services.current_shift()
+    steps = services.setup_status()
     if not shift:
-        return render(request, "desk/empty.html")
+        return render(request, "desk/empty.html", {"steps": steps, "done": sum(x["done"] for x in steps)})
     tasks, people, jobs = services.inputs(shift)
     cur = shift.current_plan()
     m = shift.minute_now() if shift.status == "live" else None
@@ -123,6 +132,7 @@ def today(request):
         "done": sum(1 for j in jobs if j.status == "done" and not j.is_break),
         "total": sum(1 for j in jobs if not j.is_break),
         "repeats": [r for r in services.repeats() if r["next"] in ("write SOP", "engineering fix")][:3],
+        "setup_left": [x for x in steps if not x["done"]],
     })
 
 
@@ -130,7 +140,7 @@ def today(request):
 def shifts(request):
     fresh()
     now = timezone.now()
-    rows = (Shift.objects.annotate(n=Count("crew")).filter(n__gt=0, starts_at__gte=now - timedelta(days=3))
+    rows = (Shift.objects.annotate(n=Count("crew")).filter(starts_at__gte=now - timedelta(days=3))
             .prefetch_related("crew__person", "incidents"))
     out = []
     for s in rows:
@@ -152,7 +162,13 @@ def shift_detail(request, pk):
     ctx = {"shift": shift, "plan": cur, "people": people, "bays": Bay.objects.all(),
            "crew": shift.crew.select_related("person"), "history": shift.plans.order_by("-number"),
            "jobs": [j for j in jobs if not j.is_break], "minute_now": m or 0,
-           "times": [{"m": x, "label": hhmm(shift, x)} for x in range(0, shift.length_min, 30)]}
+           "times": [{"m": x, "label": hhmm(shift, x)} for x in range(0, shift.length_min, 30)],
+           "crew_form": CrewAddForm(shift=shift), "job_form": OneOffJobForm(shift=shift),
+           "can_edit": shift.status != "closed" and (request.user.is_superuser or role(request) == "ops")}
+    for c in ctx["crew"]:
+        c.hours = f"{hhmm(shift, c.from_min)}–{hhmm(shift, c.to_min)}"
+    for j in ctx["jobs"]:
+        j.skill_name = (skill_names([j.skill]) or [""])[0]
     preview = None
     if request.method == "POST":
         need(request, "ops", "leadership")
@@ -169,7 +185,7 @@ def shift_detail(request, pk):
                    "b": board(shift, w["plan"], tasks, people, jobs, now=at,
                               changed={c["id"] for c in w["changes"]}, down=down),
                    "changes": [describe(c, shift, names) for c in w["changes"] if not c["id"].startswith("BRK")],
-                   "esc": engine.escalate(False, w["new_loss"], 3),
+                   "esc": engine.escalate(False, w["new_loss"], Site.get().escalation_days),
                    "who_out": names.get(out[0]["person"]) if out else None}
         request.session[f"preview-{shift.id}"] = {"plan": w["plan"], "reason": request.POST.get("reason") or
                                                   "What-if applied"}
@@ -198,9 +214,69 @@ def shift_publish(request, pk):
     return redirect("shift", pk=pk)
 
 
+@require_POST
+def shift_edit(request, pk):
+    need(request, "ops")
+    shift = get_object_or_404(Shift, pk=pk)
+    if shift.status == "closed":
+        messages.error(request, "This shift is over and can't be changed.")
+        return redirect("shift", pk=pk)
+    act = request.POST.get("action")
+    if act == "add_crew":
+        f = CrewAddForm(request.POST, shift=shift)
+        if not f.is_valid():
+            messages.error(request, "Couldn't add: " + " ".join(e for es in f.errors.values() for e in es))
+            return redirect("shift", pk=pk)
+        c = Crew.objects.create(shift=shift, person=f.cleaned_data["person"], from_min=f.cleaned_data["from_min"],
+                                to_min=f.cleaned_data["to_min"])
+        services.add_break(shift, c)
+        what = f"Added {c.person} to the crew"
+    elif act == "remove_crew":
+        c = get_object_or_404(Crew, pk=request.POST.get("crew"), shift=shift)
+        if shift.status == "live":
+            messages.error(request, "The shift is running: log it as an incident (someone leaves) instead.")
+            return redirect("shift", pk=pk)
+        shift.jobs.filter(person_only=c.person).delete()
+        c.delete()
+        what = f"Took {c.person} off the crew"
+    elif act == "add_job":
+        f = OneOffJobForm(request.POST, shift=shift)
+        if not f.is_valid():
+            messages.error(request, "Couldn't add: " + " ".join(e for es in f.errors.values() for e in es))
+            return redirect("shift", pk=pk)
+        d = f.cleaned_data
+        j = Job.objects.create(shift=shift, code=services.next_job_code(shift, d["project"]), project=d["project"],
+                               name=d["name"], skill=d["skill"], bays=d["bays"] or services.skill_bays(d["skill"]),
+                               earliest=d["earliest"], latest=d["latest"], minutes=d["minutes"],
+                               days_lost=d["days_lost"])
+        what = f"Added job {j.code} {j.name}"
+    elif act == "remove_job":
+        j = get_object_or_404(Job, pk=request.POST.get("job"), shift=shift)
+        if j.status == "done":
+            messages.error(request, "That job is done and stays in the record.")
+            return redirect("shift", pk=pk)
+        j.delete()
+        what = f"Removed job {j.code} {j.name}"
+    elif act == "lead":
+        shift.lead = shift.crew.filter(person_id=request.POST.get("person")).first().person
+        shift.save()
+        services.log(request.user, f"{shift.lead} leads {shift.label}", shift)
+        return redirect("shift", pk=pk)
+    else:
+        return redirect("shift", pk=pk)
+    p = services.replan(shift, request.user, what)
+    services.log(request.user, f"{what} on {shift.label}", shift, f"/shifts/{shift.id}/")
+    messages.success(request, f"{what}. Plan v{p.number} is live" +
+                     (f"; {len(p.missed)} job{'s' if len(p.missed) != 1 else ''} can't fit." if p.missed else "."))
+    return redirect("shift", pk=pk)
+
+
 def key_people(request, pk):
     shift = get_object_or_404(Shift, pk=pk)
-    return render(request, "desk/key_people.html", {"shift": shift, "rows": services.key_people(shift)})
+    rows = services.key_people(shift)
+    for r in rows:
+        r["person"]["skill_names"] = skill_names(r["person"]["skills"])
+    return render(request, "desk/key_people.html", {"shift": shift, "rows": rows})
 
 
 @require_POST
@@ -270,6 +346,9 @@ def incident_new(request):
     need(request, "ops", "tech")
     fresh()
     shift = services.current_shift()
+    if not shift or shift.status != "live":
+        messages.error(request, "No shift is running right now, so there is nothing to re-plan.")
+        return redirect("incidents")
     ctx = {"shift": shift, "causes": Cause.objects.all(), "bays": Bay.objects.all(),
            "crew": list(shift.crew.select_related("person")), "minute_now": shift.minute_now(),
            "times": [{"m": x, "label": hhmm(shift, x)} for x in range(0, shift.length_min + 1, 15)]}
@@ -286,8 +365,14 @@ def incident_new(request):
         p = request.POST
         at = int(p.get("at") or shift.minute_now())
         until = p.get("bay_until")
+        cause = Cause.objects.filter(code=p.get("cause")).first() if p.get("cause") else None
+        if not cause and p.get("new_cause", "").strip():
+            cause, made = Cause.objects.get_or_create(name=p["new_cause"].strip()[:100],
+                                                      defaults={"where": p.get("bay", "")})
+            if made:
+                services.log(request.user, f"New problem type: {cause.name}", link="/setup/problems/")
         inc, _draft, _w = services.open_incident(
-            shift, request.user, p["notes"], at, cause=Cause.objects.filter(code=p.get("cause")).first(),
+            shift, request.user, p["notes"], at, cause=cause,
             read_by=p.get("read_by", "person"), safety=p.get("safety") == "on", bay_down=p.get("bay", ""),
             bay_down_until=int(until) if until else None,
             person_out=Person.objects.filter(pk=p.get("person") or None).first(),
@@ -419,7 +504,7 @@ def projects(request):
     fresh()
     since = timezone.now() - timedelta(days=7)
     rows = []
-    for p in Project.objects.all():
+    for p in Project.objects.filter(active=True):
         jobs = Job.objects.filter(project=p, shift__starts_at__gte=since)
         inc = [i for i in Incident.objects.filter(created_at__gte=timezone.now() - timedelta(days=30)).select_related(
             "cause") if p.code in i.days_lost]
@@ -432,7 +517,7 @@ def projects(request):
                     risky.append({"shift": s, "job": j})
         rows.append({"p": p, "done": jobs.filter(status="done").count(), "missed": jobs.filter(status="missed").count(),
                      "upcoming": upcoming.count(), "incidents": inc, "days": sum(i.days_lost[p.code] for i in inc),
-                     "risky": risky, "color": COLORS.get(p.code)})
+                     "risky": risky, "color": p.color})
     return render(request, "desk/projects.html", {"rows": rows})
 
 
@@ -440,10 +525,11 @@ def projects(request):
 def runs(request):
     fresh()
     first = services.current_shift()
-    key = request.GET.get("run", "edit")
-    if key not in services.RUNS:
-        key = "edit"
-    hz, steps, scan = services.scan_starts(key, first)
+    types = list(RunType.objects.select_related("project"))
+    if not types or not first:
+        return render(request, "desk/runs.html", {"types": types, "first": first})
+    run = next((r for r in types if str(r.pk) == request.GET.get("run")), types[0])
+    hz, steps, scan = services.scan_starts(run, first)
     names = {}
     for h in hz:
         names.update({p["id"]: p["name"] for p in h["people"]})
@@ -456,44 +542,29 @@ def runs(request):
         if chosen["kind"] == "blocked":
             chosen["stuck"] = steps[chosen["at"]]["name"]
     counts = {k: sum(1 for x in scan if x["kind"] == k) for k in ("fits", "moves", "blocked")}
-    return render(request, "desk/runs.html", {"runs": services.RUNS, "key": key, "run": services.RUNS[key],
-                                              "steps": steps, "scan": scan, "chosen": chosen, "counts": counts,
-                                              "first": first, "skills": SKILLS})
+    for st in steps:
+        st["skill_name"] = (skill_names([st["skill"]]) or [""])[0]
+    return render(request, "desk/runs.html", {"types": types, "run": run, "steps": steps, "scan": scan,
+                                              "chosen": chosen, "counts": counts, "first": first})
 
 
 @require_POST
 def run_book(request):
     need(request, "ops")
     first = services.current_shift()
-    key, t = request.POST["run"], int(request.POST["t"])
-    res, made = services.book_run(key, first, t, request.user)
+    run = get_object_or_404(RunType, pk=request.POST["run"])
+    t = int(request.POST["t"])
+    res, made = services.book_run(run, first, t, request.user)
     if res["kind"] == "blocked":
         messages.error(request, "That start time no longer works. Pick another one.")
     else:
         messages.success(request, f"Booked. {len(made)} steps are now in the shift plans.")
-    return redirect(f"/runs/?run={key}&t={t}")
+    return redirect(f"/runs/?run={run.pk}&t={t}")
 
 
-# ---- People, activity -----------------------------------------------------------------------------------------
-def people(request):
-    if request.method == "POST":
-        need(request, "ops")
-        p = get_object_or_404(Person, pk=request.POST["person"])
-        p.skills = [s for s in SKILLS if request.POST.get(f"skill-{s}")]
-        p.save()
-        services.log(request.user, f"{p.name} skills: {', '.join(p.skill_names()) or 'none'}")
-        messages.success(request, f"Saved {p.name}. Plans made from now on use the new skills.")
-        return redirect("people")
-    rows = [{"p": p, "has": {s: s in p.skills for s in SKILLS},
-             "shifts": Crew.objects.filter(person=p, shift__starts_at__gte=timezone.now() - timedelta(hours=12)).count()}
-            for p in Person.objects.all()]
-    cover = {s: sum(1 for r in rows if r["has"][s]) for s in SKILLS}
-    return render(request, "desk/people.html", {"rows": rows, "skills": SKILLS, "cover": cover,
-                                                "bays": Bay.objects.all()})
-
-
+# ---- Activity, plans ----------------------------------------------------------------------------------------------
 def activity(request):
-    return render(request, "desk/activity.html", {"rows": Event.objects.select_related("user", "shift")[:200]})
+    return render(request, "desk/activity.html", {"rows": Event.objects.select_related("user", "shift")[:300]})
 
 
 def plan_view(request, pk):

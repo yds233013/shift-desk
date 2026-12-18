@@ -1,7 +1,0 @@
-{% extends "desk/base.html" %}{% block title %}People{% endblock %}{% block body %}
-<h1>People and skills</h1><p class="sub">The planner only gives a job to someone with the skill. Change a skill here and every plan made after uses it.</p>
-<div class="card"><table><tr><th>Person</th>{% for k, v in skills.items %}<th>{{ v }}</th>{% endfor %}<th>Shifts ahead</th><th></th></tr>
-{% for r in rows %}<tr><form method="post">{% csrf_token %}<input type="hidden" name="person" value="{{ r.p.id }}"><td><b>{{ r.p.name }}</b><div class="small mute">{{ r.p.home_projects|join:", " }}</div></td>
-{% for k, v in r.has.items %}<td><input type="checkbox" name="skill-{{ k }}" {% if v %}checked{% endif %} {% if role != 'ops' %}disabled{% endif %}></td>{% endfor %}<td>{{ r.shifts }}</td><td>{% if role == 'ops' %}<button class="btn sm">Save</button>{% endif %}</td></form></tr>{% endfor %}
-<tr><td class="small mute">People with it</td>{% for k, v in cover.items %}<td class="{% if v < 4 %}warn{% endif %}"><b>{{ v }}</b></td>{% endfor %}<td></td><td></td></tr></table></div>
-<div class="card"><h2>Bays</h2><table>{% for b in bays %}<tr><td><b>{{ b.code }}</b> {{ b.name }}</td><td class="small">{{ b.skills|join:", " }}</td></tr>{% endfor %}</table></div>{% endblock %}

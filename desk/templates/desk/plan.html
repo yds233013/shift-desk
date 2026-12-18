@@ -1,6 +1,6 @@
 {% extends "desk/base.html" %}{% block title %}Plan v{{ p.number }}{% endblock %}{% block body %}
-<h1>{{ shift.label }}: plan v{{ p.number }} {% if not p.published %}<span class="badge">draft</span>{% endif %}</h1>
-<p class="sub">{{ p.reason }} · {{ p.made_by.username|default:"roster" }} · {{ p.made_at|date:"D H:i" }}{% if p.incident %} · <a href="/incidents/{{ p.incident.id }}/">incident #{{ p.incident.id }}</a>{% endif %}</p>
+<div class="ph"><div><div class="crumbs"><a href="/shifts/{{ shift.id }}/">{{ shift.label }}</a></div><h1>Plan v{{ p.number }} {% if not p.published %}<span class="pill">draft</span>{% endif %}</h1>
+<p class="sub">{{ p.reason }} · {{ p.made_by.username|default:"auto" }} · {{ p.made_at|date:"D H:i" }}{% if p.incident %} · <a href="/incidents/{{ p.incident.id }}/">incident #{{ p.incident.id }}</a>{% endif %}</p></div></div>
 <div class="card">{% include "desk/timeline.html" %}</div>
 {% if changes %}<div class="card"><h2>Changed from the version before</h2><ul>{% for c in changes %}<li>{{ c }}</li>{% endfor %}</ul></div>{% endif %}
-<p><a href="/shifts/{{ shift.id }}/">Back to the shift</a></p>{% endblock %}
+{% endblock %}

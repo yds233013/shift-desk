@@ -1,0 +1,4 @@
+{% load static %}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}{% endblock %} · Shift Desk</title><link rel="stylesheet" href="{% static 'desk/app.css' %}"></head><body>
+<div class="auth"><div class="card"><div class="brand"><span class="logo">SD</span><span><b>{{ site.name|default:"Shift Desk" }}</b><small>Shift Desk</small></span></div>
+{% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}{% block body %}{% endblock %}</div></div></body></html>

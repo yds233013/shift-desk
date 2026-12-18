@@ -1,0 +1,8 @@
+{% extends "desk/base.html" %}{% block title %}{{ cfg.title }}{% endblock %}{% block body %}
+<div class="ph"><div><h1>{{ cfg.title }}</h1><p class="sub">{{ cfg.help }}</p></div>{% if manage %}<div class="actions"><a class="btn pri" href="/setup/{{ kind }}/new/">Add {{ cfg.one }}</a></div>{% endif %}</div>
+{% include "desk/_setup_tabs.html" %}
+{% if rows %}<div class="card flush"><table><tr>{% for c in cfg.cols %}<th>{{ c }}</th>{% endfor %}{% if manage %}<th></th>{% endif %}</tr>
+{% for r in rows %}<tr>{% for c in r.cells %}<td>{% if forloop.first and manage %}<a href="/setup/{{ kind }}/{{ r.o.pk }}/"><b>{{ c }}</b></a>{% elif forloop.first %}<b>{{ c }}</b>{% elif c == 'inactive' %}<span class="pill">inactive</span>{% else %}<span class="small">{{ c }}</span>{% endif %}</td>{% endfor %}{% if manage %}<td class="right"><a class="btn sm" href="/setup/{{ kind }}/{{ r.o.pk }}/">Edit</a></td>{% endif %}</tr>{% endfor %}</table></div>
+{% else %}<div class="card empty"><h2>No {{ cfg.title|lower }} yet</h2><p>{{ cfg.help }}</p>{% if manage %}<a class="btn pri" href="/setup/{{ kind }}/new/">Add the first {{ cfg.one }}</a>{% endif %}</div>{% endif %}
+{% if kind == 'people' and manage %}<div class="card"><h2>Add several people at once</h2><form method="post">{% csrf_token %}<textarea name="bulk" rows="4" placeholder="One name per line"></textarea><div class="formbar"><button class="btn">Add people</button><span class="small mute">Then open each person to tick their skills.</span></div></form></div>{% endif %}
+{% endblock %}

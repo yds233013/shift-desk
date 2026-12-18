@@ -1,0 +1,7 @@
+{% extends "desk/bare.html" %}{% block title %}Set up Shift Desk{% endblock %}{% block body %}
+<h1>Set up Shift Desk</h1><p class="mute" style="margin:6px 0 18px">Create your lab and the first account. You can add your team, bays and shift pattern next.</p>
+<form method="post" class="form">{% csrf_token %}{{ form.non_field_errors }}
+{% include "desk/_field.html" with f=form.lab %}{% include "desk/_field.html" with f=form.timezone %}
+{% include "desk/_field.html" with f=form.full_name %}{% include "desk/_field.html" with f=form.username %}{% include "desk/_field.html" with f=form.password %}
+{% if needs_token %}{% include "desk/_field.html" with f=form.token %}{% endif %}
+<button class="btn pri" style="width:100%;justify-content:center">Create lab</button></form>{% endblock %}

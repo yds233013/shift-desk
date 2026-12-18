@@ -1,22 +1,24 @@
 {% load static %}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}Shift Desk{% endblock %} · Shift Desk</title><link rel="stylesheet" href="{% static 'desk/app.css' %}"></head><body>
-<div class="sample">Sample lab: every project, person, bay and incident here is made up.</div>
-<header class="top"><div class="topin">
-<a class="brand" href="/">Shift Desk<small>foundry operations</small></a>
-{% with p=request.path %}
-<nav class="main">
-<a href="/" class="{% if p == '/' %}on{% endif %}">Today</a>
-<a href="/shifts/" class="{% if '/shifts' in p or '/plans' in p %}on{% endif %}">Shifts</a>
-<a href="/incidents/" class="{% if '/incidents' in p %}on{% endif %}">Incidents</a>
-<a href="/leadership/" class="{% if '/leadership' in p %}on{% endif %}">Leadership{% if waiting %} <span class="badge bad">{{ waiting }}</span>{% endif %}</a>
-<a href="/repeats/" class="{% if '/repeats' in p or '/sops' in p %}on{% endif %}">Repeat problems</a>
-<a href="/projects/" class="{% if '/projects' in p %}on{% endif %}">Projects</a>
-<a href="/runs/" class="{% if '/runs' in p %}on{% endif %}">Start a run</a>
-<a href="/people/" class="{% if '/people' in p %}on{% endif %}">People</a>
-<a href="/activity/" class="{% if '/activity' in p %}on{% endif %}">Log</a>
-</nav>{% endwith %}
-<div class="who">{{ user.username }} <span class="badge acc">{{ role_name }}</span>
-<form method="post" action="/logout/" style="display:inline">{% csrf_token %}<button class="btn sm">Sign out</button></form></div>
-</div></header>
-<main>{% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}{% block body %}{% endblock %}</main>
-</body></html>
+<title>{% block title %}Shift Desk{% endblock %} · {{ site.name }}</title><link rel="stylesheet" href="{% static 'desk/app.css' %}"></head><body>
+<div class="app">
+<aside class="side">{% with p=request.path %}
+<a class="brand" href="/"><span class="logo">SD</span><span><b>{{ site.name }}</b><small>Shift Desk</small></span></a>
+<div class="grp">Operate</div>
+<a class="nav {% if p == '/' %}on{% endif %}" href="/">Today</a>
+<a class="nav {% if p|slice:':8' == '/shifts/' or p|slice:':7' == '/plans/' %}on{% endif %}" href="/shifts/">Shifts</a>
+<a class="nav {% if '/incidents' in p %}on{% endif %}" href="/incidents/">Incidents</a>
+<a class="nav {% if '/leadership' in p %}on{% endif %}" href="/leadership/">Escalations{% if waiting %}<span class="count">{{ waiting }}</span>{% endif %}</a>
+<div class="grp">Improve</div>
+<a class="nav {% if '/repeats' in p %}on{% endif %}" href="/repeats/">Repeat problems</a>
+<a class="nav {% if '/sops' in p %}on{% endif %}" href="/sops/">SOPs</a>
+<div class="grp">Plan</div>
+<a class="nav {% if p == '/projects/' %}on{% endif %}" href="/projects/">Projects</a>
+<a class="nav {% if p == '/runs/' %}on{% endif %}" href="/runs/">Run scheduler</a>
+<div class="grp">Lab</div>
+<a class="nav {% if '/setup' in p %}on{% endif %}" href="/setup/">Lab setup</a>
+<a class="nav {% if '/activity' in p %}on{% endif %}" href="/activity/">Activity</a>
+<div class="me"><b>{{ user.get_full_name|default:user.username }}</b><span>{{ role_name }}</span>
+<div style="margin-top:6px"><a href="/account/">Password</a><form method="post" action="/logout/" style="display:inline">{% csrf_token %}<button>Sign out</button></form></div></div>
+{% endwith %}</aside>
+<div class="main"><div class="wrap">{% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}{% block body %}{% endblock %}</div></div>
+</div></body></html>

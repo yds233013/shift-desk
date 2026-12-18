@@ -1,7 +1,8 @@
-{% load static %}<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Shift Desk</title><link rel="stylesheet" href="{% static 'desk/app.css' %}"></head><body>
-<div class="sample">Sample lab: every project, person, bay and incident here is made up.</div>
-<main style="max-width:420px;padding-top:60px"><div class="card"><h1>Shift Desk</h1><p class="sub">Shift plans, incidents and repeat problems for a lab that runs robots around the clock.</p>
+{% extends "desk/bare.html" %}{% block title %}Sign in{% endblock %}{% block body %}
+<h1 style="margin-bottom:16px">Sign in</h1>
 {% if form.errors %}<div class="msg error">That username and password did not match.</div>{% endif %}
-<form method="post">{% csrf_token %}<label>Username</label><input name="username" autofocus style="width:100%"><label>Password</label><input name="password" type="password" style="width:100%">
-<input type="hidden" name="next" value="{{ next }}"><p><button class="btn pri" style="width:100%">Sign in</button></p></form>
-<p class="small mute">Sign in as <b>ops_lead</b> (runs the shift), <b>tech</b>, <b>project_lead</b> or <b>head_robotics</b> to see what each role can do.</p></div></main></body></html>
+<form method="post" class="form">{% csrf_token %}
+<div class="field"><label for="u">Username</label><input id="u" name="username" autocomplete="username" autofocus required></div>
+<div class="field"><label for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="current-password" required></div>
+<input type="hidden" name="next" value="{{ next }}"><button class="btn pri" style="width:100%;justify-content:center">Sign in</button></form>
+<p class="small mute" style="margin-top:14px">No account? Ask your operations lead to add you under Lab setup → Team.</p>{% endblock %}
